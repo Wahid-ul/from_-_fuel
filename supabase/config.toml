@@ -1,2 +1,5 @@
 [functions.analyze-meal]
 verify_jwt = false
+
+[functions.estimate-workout]
+verify_jwt = false

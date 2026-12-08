@@ -108,6 +108,7 @@ create table if not exists public.activity_logs (
   activity_type text not null check (activity_type in ('walking', 'cycling', 'running', 'strength', 'yoga', 'chores', 'stairs', 'dancing', 'other')),
   duration_minutes integer not null check (duration_minutes between 1 and 1440),
   calories_burned integer not null check (calories_burned >= 0),
+  workout_details jsonb,
   created_at timestamptz not null default now(),
   expires_at timestamptz not null
 );

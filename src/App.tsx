@@ -28,9 +28,19 @@ type ActivityLog = {
   activityType: ActivityType;
   durationMinutes: number;
   caloriesBurned: number;
+  workoutDetails?: WorkoutDetails;
   time: string;
   expiresAt: number;
 };
+type WorkoutExercise = {
+  name: string;
+  sets: number;
+  reps: number;
+  weightKg: number;
+  durationMinutes: number;
+};
+type WorkoutDetails = { exercises: WorkoutExercise[] };
+type WorkoutEstimate = { caloriesBurned: number; note: string };
 type MealEstimate = Pick<Meal, "name" | "calories" | "protein" | "carbs" | "fat">;
 type AnalyzedMealPhoto = MealEstimate & { photoPath: string };
 type Tab = "overview" | "nutrition" | "training";
@@ -63,7 +73,7 @@ function readStored<T>(key: string, fallback: T): T {
   }
 }
 
-async function functionErrorMessage(error: unknown): Promise<string> {
+async function functionErrorMessage(error: unknown, fallback = "Could not analyze this photo."): Promise<string> {
   if (error && typeof error === "object" && "context" in error && error.context instanceof Response) {
     const body: unknown = await error.context.clone().json().catch(() => null);
     if (body && typeof body === "object" && "error" in body && typeof body.error === "string") {
@@ -73,7 +83,7 @@ async function functionErrorMessage(error: unknown): Promise<string> {
       return body.message;
     }
   }
-  return error instanceof Error ? error.message : "Could not analyze this photo.";
+  return error instanceof Error ? error.message : fallback;
 }
 
 function App() {
@@ -83,6 +93,7 @@ function App() {
   const [goals, setGoals] = useState<Goals>(() => readStored("formfuel-goals", initialGoals));
   const [showMealForm, setShowMealForm] = useState(false);
   const [showActivityForm, setShowActivityForm] = useState(false);
+  const [showWorkoutForm, setShowWorkoutForm] = useState(false);
   const [activityFormType, setActivityFormType] = useState<ActivityType>("walking");
   const [showGoals, setShowGoals] = useState(false);
   const [showModeMenu, setShowModeMenu] = useState(false);
@@ -177,7 +188,7 @@ function App() {
       const [mealResult, activityResult, profileResult] = await Promise.all([
         supabase!.from("meal_logs").select("id,name,calories,protein,carbs,fat,photo_path,created_at")
           .gte("created_at", startOfDay.toISOString()).order("created_at", { ascending: true }),
-        supabase!.from("activity_logs").select("id,activity_type,duration_minutes,calories_burned,created_at")
+        supabase!.from("activity_logs").select("id,activity_type,duration_minutes,calories_burned,workout_details,created_at")
           .gte("created_at", startOfDay.toISOString()).order("created_at", { ascending: true }),
         supabase!.from("profiles").select("username,activity_mode,experience_mode,calories,protein,carbs,fat")
           .eq("id", session!.userId).maybeSingle(),
@@ -196,14 +207,19 @@ function App() {
         expiresAt: new Date(meal.created_at).getTime() + expiration,
       })));
       if (activityResult.error) setToast(`Could not load today's activities: ${activityResult.error.message}`);
-      else setActivities((activityResult.data ?? []).map((activity) => ({
-        id: activity.id,
-        activityType: activity.activity_type as ActivityType,
-        durationMinutes: activity.duration_minutes,
-        caloriesBurned: activity.calories_burned,
-        time: new Date(activity.created_at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }),
-        expiresAt: new Date(activity.created_at).getTime() + expiration,
-      })));
+      else {
+        const loadedActivities: ActivityLog[] = (activityResult.data ?? []).map((activity) => ({
+          id: activity.id,
+          activityType: activity.activity_type as ActivityType,
+          durationMinutes: activity.duration_minutes,
+          caloriesBurned: activity.calories_burned,
+          workoutDetails: activity.workout_details ?? undefined,
+          time: new Date(activity.created_at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }),
+          expiresAt: new Date(activity.created_at).getTime() + expiration,
+        }));
+        setActivities(loadedActivities);
+        setWorkoutDone(loadedActivities.some((activity) => Boolean(activity.workoutDetails)));
+      }
       if (profileResult.error) setToast(`Could not load your profile: ${profileResult.error.message}`);
       else if (profileResult.data) {
         setGoals({
@@ -405,13 +421,49 @@ function App() {
         activity_type: activity.activityType,
         duration_minutes: activity.durationMinutes,
         calories_burned: activity.caloriesBurned,
+        workout_details: activity.workoutDetails ?? null,
       }).select("id").single();
       if (error) throw error;
       activityLog.id = data.id;
     }
     setActivities((previous) => [...previous, activityLog]);
     setShowActivityForm(false);
-    setToast("Activity added to today's movement.");
+    setToast(activity.workoutDetails
+      ? `Workout tracked. About ${activity.caloriesBurned} activity kcal estimated.`
+      : "Activity added to today's movement.");
+  }
+
+  async function estimateWorkout(exercises: WorkoutExercise[], bodyWeightKg?: number): Promise<WorkoutEstimate> {
+    if (!supabase || !session) throw new Error("Sign in to estimate and save a workout.");
+    const { data, error } = await supabase.functions.invoke("estimate-workout", {
+      body: { exercises, bodyWeightKg },
+    });
+    if (error) {
+      throw new Error(await functionErrorMessage(error, "Could not estimate this workout."));
+    }
+    if (
+      !data ||
+      typeof data.caloriesBurned !== "number" ||
+      !Number.isInteger(data.caloriesBurned) ||
+      data.caloriesBurned < 0 ||
+      data.caloriesBurned > 1500 ||
+      typeof data.note !== "string"
+    ) {
+      throw new Error("The workout estimate returned invalid values. Please try again.");
+    }
+
+    return { caloriesBurned: data.caloriesBurned, note: data.note };
+  }
+
+  async function saveWorkout(exercises: WorkoutExercise[], estimate: WorkoutEstimate) {
+    const durationMinutes = exercises.reduce((sum, exercise) => sum + exercise.durationMinutes, 0);
+    await addActivity({
+      activityType: "strength",
+      durationMinutes,
+      caloriesBurned: estimate.caloriesBurned,
+      workoutDetails: { exercises },
+    });
+    setWorkoutDone(true);
   }
 
   function openActivityForm(defaultType: ActivityType = "walking") {
@@ -440,7 +492,7 @@ function App() {
           <button className="coach-link" onClick={() => setTab("training")}>{experienceMode === "training" ? (activityMode === "gym" ? "View today's plan" : "View recovery plan") : "View everyday movement"} <ArrowRight size={14} /></button>
           <div className="coach-orb orb-one" /><div className="coach-orb orb-two" />
         </div>
-        <button className="sidebar-link" onClick={() => setToast("Your meal data is automatically removed after 3 days.")}>
+        <button className="sidebar-link" onClick={() => setToast("Your meal and activity data is automatically removed after 3 days.")}>
           <CircleHelp size={17} /> Help & privacy
         </button>
         <div className="sidebar-user">
@@ -485,7 +537,12 @@ function App() {
             <section className="primary-column">
               {tab === "training" ? (
                 experienceMode === "training"
-                  ? <TrainingPanel mode={activityMode} workoutDone={workoutDone} onStart={() => setWorkoutDone((done) => !done)} onLogWorkout={() => openActivityForm("strength")} />
+                  ? <TrainingPanel
+                    mode={activityMode}
+                    workoutDone={workoutDone}
+                    workouts={activities.filter((activity) => Boolean(activity.workoutDetails))}
+                    onStart={() => activityMode === "gym" ? setShowWorkoutForm(true) : setWorkoutDone((done) => !done)}
+                  />
                   : <EverydayMovementPanel activities={activities} totals={activityTotals} onAdd={() => openActivityForm()} />
               ) : (
                 <>
@@ -548,8 +605,7 @@ function App() {
                   <div className="workout-details"><span><Clock3 size={15} /> 45 min</span><span><ActivityIcon size={15} /> Moderate</span></div>
                   <div className="workout-plan-row"><span className="plan-dot strength-dot" /><span><strong>Full-body strength</strong><small>30 min · 4 exercises</small></span><span className="plan-duration">30 min</span></div>
                   <div className="workout-plan-row"><span className="plan-dot cardio-dot" /><span><strong>Optional easy walk</strong><small>Comfortable, conversational pace</small></span><span className="plan-duration">15 min</span></div>
-                  <button className={`button ${workoutDone ? "button-complete" : "button-dark"} workout-cta`} onClick={() => setWorkoutDone((done) => !done)}>{workoutDone ? <><Check size={16} /> Workout completed</> : <>Start today's workout <ArrowRight size={16} /></>}</button>
-                  <button className="text-button workout-log-activity" onClick={() => openActivityForm("strength")}><Plus size={14} /> Log workout calories</button>
+                  <button className={`button ${workoutDone ? "button-complete" : "button-dark"} workout-cta`} onClick={() => setShowWorkoutForm(true)}>{workoutDone ? <><Check size={16} /> Track another workout</> : <>Track today's workout <ArrowRight size={16} /></>}</button>
                   <p className="recommendation-note">Build toward weekly activity guidelines gradually. Exercise is not a way to compensate for food.</p>
                 </> : <>
                   <div className="workout-details"><span><Heart size={15} /> Recovery</span><span><ActivityIcon size={15} /> Optional gentle movement</span></div>
@@ -559,7 +615,7 @@ function App() {
                   <p className="recommendation-note">Rest days are a normal part of training. You don't need to earn or burn your food.</p>
                 </>}
               </section> : <EverydayActivityCard activities={activities} totals={activityTotals} onAdd={() => openActivityForm()} />}
-              <div className="privacy-card"><span className="privacy-icon"><Clock3 size={16} /></span><span><strong>Your privacy, built in</strong><small>Meal logs and photos automatically expire after 3 days.</small></span></div>
+              <div className="privacy-card"><span className="privacy-icon"><Clock3 size={16} /></span><span><strong>Your privacy, built in</strong><small>Meal and activity logs, photos, and workout details expire after 3 days.</small></span></div>
             </aside>
           </div>
           <footer className="page-footer"><span>Be consistent, not perfect. You’ve got this.</span><button onClick={() => setShowGoals(true)}>Personalize your plan <ArrowRight size={14} /></button></footer>
@@ -578,6 +634,11 @@ function App() {
         onSave={addManualMeal}
         onAnalyzePhoto={uploadAndAnalyzePhoto}
         onDiscardPhoto={discardMealPhoto}
+      />}
+      {showWorkoutForm && <WorkoutModal
+        onClose={() => setShowWorkoutForm(false)}
+        onEstimate={estimateWorkout}
+        onSave={saveWorkout}
       />}
       {showActivityForm && <ActivityModal initialType={activityFormType} onClose={() => setShowActivityForm(false)} onSave={addActivity} />}
       {showGoals && <GoalsModal goals={goals} onClose={() => setShowGoals(false)} onSave={saveGoals} />}
@@ -692,9 +753,12 @@ function EverydayMovementPanel({ activities, totals, onAdd }: { activities: Acti
 function ActivityRow({ activity }: { activity: ActivityLog }) {
   const label = activityOptions.find((option) => option.value === activity.activityType)?.label ?? "Activity";
   const ActivityGlyph = activity.activityType === "cycling" ? Bike : activity.activityType === "strength" ? Dumbbell : activity.activityType === "yoga" ? Heart : Footprints;
+  const workoutSummary = activity.workoutDetails?.exercises
+    .map((exercise) => `${exercise.name} ${exercise.sets}×${exercise.reps}${exercise.weightKg ? ` @ ${exercise.weightKg}kg` : ""}`)
+    .join(" · ");
   return <div className="activity-row">
     <span className="activity-row-icon"><ActivityGlyph size={16} /></span>
-    <span className="activity-row-name"><strong>{label}</strong><small>{activity.time} · {activity.durationMinutes} min</small></span>
+    <span className="activity-row-name"><strong>{label}</strong><small title={workoutSummary}>{activity.time} · {activity.durationMinutes} min{workoutSummary ? ` · ${workoutSummary}` : ""}</small></span>
     <strong className="activity-row-calories">~{activity.caloriesBurned} kcal</strong>
   </div>;
 }
@@ -736,7 +800,12 @@ function FuelMacro({ label, current, target, color }: { label: string; current: 
   </div>;
 }
 
-function TrainingPanel({ mode, workoutDone, onStart, onLogWorkout }: { mode: ActivityMode; workoutDone: boolean; onStart: () => void; onLogWorkout: () => void }) {
+function TrainingPanel({ mode, workoutDone, workouts, onStart }: {
+  mode: ActivityMode;
+  workoutDone: boolean;
+  workouts: ActivityLog[];
+  onStart: () => void;
+}) {
   const gymDay = mode === "gym";
   return <section className="card training-detail-card">
     <div className={`training-cover ${gymDay ? "" : "rest-cover"}`}><div className="training-cover-orb" /><div className="training-cover-label"><span>{gymDay ? "TODAY'S GYM-DAY SESSION" : "TODAY'S RECOVERY PLAN"}</span><strong>{gymDay ? <>Build strength.<br />Keep it simple.</> : <>Make space<br />to recover.</>}</strong></div><div className="training-cover-stamp">{gymDay ? <Dumbbell size={22} /> : <BedDouble size={22} />}</div></div>
@@ -761,14 +830,152 @@ function TrainingPanel({ mode, workoutDone, onStart, onLogWorkout }: { mode: Act
         </div>
       </>}
       <div className="training-footnote"><Heart size={15} /> {gymDay ? "Rest between sets and stop if something hurts. This is general fitness guidance, not medical advice." : "Rest is a normal part of training. You don't need to earn or burn your food."}</div>
-      <button className={`button ${workoutDone ? "button-complete" : gymDay ? "button-dark" : "button-outline"} training-start`} onClick={onStart}>{workoutDone ? <><Check size={16} /> {gymDay ? "Workout completed" : "Recovery day checked in"}</> : <>{gymDay ? "Mark workout complete" : "Mark recovery day"} <ArrowRight size={16} /></>}</button>
-      {gymDay && <button className="text-button workout-log-activity" onClick={onLogWorkout}><Plus size={14} /> Log workout calories</button>}
+      <button className={`button ${workoutDone ? "button-complete" : gymDay ? "button-dark" : "button-outline"} training-start`} onClick={onStart}>{gymDay ? workoutDone ? <><Check size={16} /> Track another workout</> : <>Track today's workout <ArrowRight size={16} /></> : workoutDone ? <><Check size={16} /> Recovery day checked in</> : <>Mark recovery day <Check size={16} /></>}</button>
+      {gymDay && workouts.length > 0 && <div className="activity-list compact workout-history">{workouts.slice(-3).reverse().map((activity) => <ActivityRow key={activity.id} activity={activity} />)}</div>}
     </div>
   </section>;
 }
 
 function Exercise({ number, name, detail, icon }: { number: string; name: string; detail: string; icon: ReactNode }) {
   return <div className="exercise-row"><span className="exercise-number">{number}</span><span className="exercise-icon">{icon}</span><span className="exercise-text"><strong>{name}</strong><small>{detail}</small></span><Check className="exercise-check" size={17} /></div>;
+}
+
+type WorkoutExerciseDraft = {
+  name: string;
+  sets: string;
+  reps: string;
+  weightKg: string;
+  durationMinutes: string;
+};
+
+function WorkoutModal({ onClose, onEstimate, onSave }: {
+  onClose: () => void;
+  onEstimate: (exercises: WorkoutExercise[], bodyWeightKg?: number) => Promise<WorkoutEstimate>;
+  onSave: (exercises: WorkoutExercise[], estimate: WorkoutEstimate) => Promise<void>;
+}) {
+  const [exercises, setExercises] = useState<WorkoutExerciseDraft[]>([
+    { name: "Goblet squat", sets: "3", reps: "10", weightKg: "", durationMinutes: "6" },
+    { name: "Dumbbell chest press", sets: "3", reps: "10", weightKg: "", durationMinutes: "6" },
+    { name: "Seated cable row", sets: "3", reps: "10", weightKg: "", durationMinutes: "6" },
+    { name: "Romanian deadlift", sets: "3", reps: "10", weightKg: "", durationMinutes: "6" },
+  ]);
+  const [bodyWeight, setBodyWeight] = useState("");
+  const [estimate, setEstimate] = useState<WorkoutEstimate | null>(null);
+  const [error, setError] = useState("");
+  const [estimating, setEstimating] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const totalDuration = exercises.reduce((sum, exercise) => sum + (Number(exercise.durationMinutes) || 0), 0);
+
+  function updateExercise(index: number, field: keyof WorkoutExerciseDraft, value: string) {
+    setExercises((current) => current.map((exercise, exerciseIndex) =>
+      exerciseIndex === index ? { ...exercise, [field]: value } : exercise,
+    ));
+    setEstimate(null);
+    setError("");
+  }
+
+  function parseForm(): { parsedExercises: WorkoutExercise[]; bodyWeightKg?: number } | null {
+    const parsedExercises = exercises.map((exercise) => ({
+      name: exercise.name.trim(),
+      sets: Number(exercise.sets),
+      reps: Number(exercise.reps),
+      weightKg: exercise.weightKg.trim() ? Number(exercise.weightKg) : 0,
+      durationMinutes: Number(exercise.durationMinutes),
+    }));
+    const totalMinutes = parsedExercises.reduce((sum, exercise) => sum + exercise.durationMinutes, 0);
+    if (
+      parsedExercises.some((exercise) =>
+        !exercise.name ||
+        exercise.name.length > 80 ||
+        !Number.isInteger(exercise.sets) || exercise.sets < 1 || exercise.sets > 20 ||
+        !Number.isInteger(exercise.reps) || exercise.reps < 1 || exercise.reps > 100 ||
+        !Number.isFinite(exercise.weightKg) || exercise.weightKg < 0 || exercise.weightKg > 500 ||
+        !Number.isInteger(exercise.durationMinutes) || exercise.durationMinutes < 1 || exercise.durationMinutes > 180,
+      ) ||
+      parsedExercises.length < 1 ||
+      parsedExercises.length > 12 ||
+      totalMinutes > 360
+    ) {
+      setError("Check each exercise: enter a name, 1–20 sets, 1–100 reps, 0–500 kg, and 1–180 minutes. Total time must be 360 minutes or less.");
+      return null;
+    }
+
+    const bodyWeightKg = bodyWeight.trim() ? Number(bodyWeight) : undefined;
+    if (bodyWeightKg !== undefined && (!Number.isFinite(bodyWeightKg) || bodyWeightKg < 20 || bodyWeightKg > 300)) {
+      setError("Your body weight must be between 20 and 300 kg.");
+      return null;
+    }
+    return { parsedExercises, bodyWeightKg };
+  }
+
+  async function estimateSubmit(event: FormEvent) {
+    event.preventDefault();
+    const parsed = parseForm();
+    if (!parsed) return;
+    setEstimating(true);
+    setEstimate(null);
+    setError("");
+    try {
+      setEstimate(await onEstimate(parsed.parsedExercises, parsed.bodyWeightKg));
+    } catch (estimateError) {
+      setError(estimateError instanceof Error ? estimateError.message : "Could not estimate this workout.");
+    } finally {
+      setEstimating(false);
+    }
+  }
+
+  async function save() {
+    const parsed = parseForm();
+    if (!parsed || !estimate) return;
+    setSaving(true);
+    setError("");
+    try {
+      await onSave(parsed.parsedExercises, estimate);
+      onClose();
+    } catch (saveError) {
+      setError(saveError instanceof Error ? saveError.message : "Could not save this workout.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return <Modal title="Track today's strength workout" className="workout-modal" onClose={onClose}>
+    <p className="modal-intro">Record the exercises you did. OpenAI provides a rough calorie estimate from the workout details; it is not a precise measurement.</p>
+    <form onSubmit={estimateSubmit}>
+      <label className="form-label">Your body weight <span className="input-unit">kg · optional</span>
+        <input type="number" min="20" max="300" step="0.1" placeholder="Leave blank for a general estimate" value={bodyWeight} onChange={(event) => { setBodyWeight(event.target.value); setEstimate(null); }} />
+      </label>
+      <div className="workout-exercise-editor">
+        {exercises.map((exercise, index) => <fieldset className="workout-exercise-fieldset" key={index}>
+          <div className="workout-exercise-heading">
+            <strong>Exercise {String(index + 1).padStart(2, "0")}</strong>
+            {exercises.length > 1 && <button className="text-button" type="button" onClick={() => { setExercises((current) => current.filter((_, exerciseIndex) => exerciseIndex !== index)); setEstimate(null); }}>Remove</button>}
+          </div>
+          <label className="form-label">Type of strength exercise
+            <input maxLength={80} required placeholder="e.g. Goblet squat" value={exercise.name} onChange={(event) => updateExercise(index, "name", event.target.value)} />
+          </label>
+          <div className="workout-exercise-inputs">
+            <label className="form-label">Sets<input type="number" min="1" max="20" step="1" required value={exercise.sets} onChange={(event) => updateExercise(index, "sets", event.target.value)} /></label>
+            <label className="form-label">Reps / set<input type="number" min="1" max="100" step="1" required value={exercise.reps} onChange={(event) => updateExercise(index, "reps", event.target.value)} /></label>
+            <label className="form-label">Lifted weight <span className="input-unit">kg</span><input type="number" min="0" max="500" step="0.5" placeholder="0" value={exercise.weightKg} onChange={(event) => updateExercise(index, "weightKg", event.target.value)} /></label>
+            <label className="form-label">Time <span className="input-unit">minutes</span><input type="number" min="1" max="180" step="1" required value={exercise.durationMinutes} onChange={(event) => updateExercise(index, "durationMinutes", event.target.value)} /></label>
+          </div>
+        </fieldset>)}
+      </div>
+      <button className="text-button workout-add-exercise" type="button" disabled={exercises.length >= 12} onClick={() => { setExercises((current) => [...current, { name: "", sets: "3", reps: "10", weightKg: "", durationMinutes: "5" }]); setEstimate(null); }}>
+        <Plus size={14} /> Add exercise
+      </button>
+      <div className="workout-duration-summary"><Clock3 size={14} /> Total exercise time: <strong>{totalDuration} min</strong></div>
+      <div className="retention-hint"><Clock3 size={14} /> Workout details expire after 3 days. Your body weight is used for this estimate only and is not saved.</div>
+      {estimate && <div className="activity-estimate workout-result"><Flame size={18} /><span><strong>About {estimate.caloriesBurned} kcal estimated</strong><small>{estimate.note || "Strength calorie estimates can vary and should be treated as approximate."}</small></span></div>}
+      {error && <div className="form-error" role="alert">{error}</div>}
+      <div className="modal-actions workout-modal-actions">
+        <button type="button" className="button button-outline" onClick={onClose} disabled={estimating || saving}>Cancel</button>
+        <button type="submit" className="button button-outline" disabled={estimating || saving}>{estimating ? "Estimating..." : estimate ? "Recalculate" : "Estimate calories"}</button>
+        <button type="button" className="button button-dark" onClick={() => void save()} disabled={!estimate || estimating || saving}>{saving ? "Saving..." : "Save workout"}</button>
+      </div>
+    </form>
+  </Modal>;
 }
 
 function ActivityModal({ initialType = "walking", onClose, onSave }: {
@@ -1047,13 +1254,13 @@ function AuthPage({ configured }: { configured: boolean }) {
   </main>;
 }
 
-function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+function Modal({ title, onClose, children, className = "" }: { title: string; onClose: () => void; children: ReactNode; className?: string }) {
   useEffect(() => {
     function onKey(event: KeyboardEvent) { if (event.key === "Escape") onClose(); }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
-  return <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}><section className="modal-card" role="dialog" aria-modal="true" aria-labelledby="modal-title"><div className="modal-header"><h2 id="modal-title">{title}</h2><button className="icon-button" aria-label="Close dialog" onClick={onClose}><X size={18} /></button></div>{children}</section></div>;
+  return <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}><section className={`modal-card ${className}`} role="dialog" aria-modal="true" aria-labelledby="modal-title"><div className="modal-header"><h2 id="modal-title">{title}</h2><button className="icon-button" aria-label="Close dialog" onClick={onClose}><X size={18} /></button></div>{children}</section></div>;
 }
 
 export default App;
