@@ -1,6 +1,6 @@
 # Form & Fuel
 
-A React nutrition and fitness dashboard. It supports manual meal logging, macro and calorie progress, adjustable daily targets, a beginner-friendly strength/cardio plan, and AI-assisted meal-photo estimates.
+A React nutrition and fitness dashboard. It supports manual meal logging, macro and calorie progress, adjustable daily targets, a beginner-friendly strength/cardio plan, and AI-assisted meal-photo estimates. In the **Log a meal** form, upload a food photo to estimate and prefill the meal name, calories, protein, carbs, and fat; review or edit the estimate before saving.
 
 ## Run locally
 
@@ -14,16 +14,15 @@ Without Supabase credentials the app runs in **demo mode**. Demo meals and targe
 ## Supabase setup
 
 1. Create a Supabase project and copy `.env.example` to `.env.local`. Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` from the Supabase dashboard. Existing projects using `VITE_SUPABASE_ANON_KEY` are also supported.
-2. Run [`supabase/schema.sql`](./supabase/schema.sql) in the Supabase SQL editor. It creates row-level security policies, a private photo bucket and a scheduled cleanup job. A database trigger sets each meal's expiry to three days after creation; the cleanup job deletes expired rows and photo objects.
-3. Install the [Supabase CLI](https://supabase.com/docs/guides/cli) and link your project.
-4. Set an OpenAI API key as an Edge Function secret and deploy the analyzer:
-
-   ```powershell
-   supabase secrets set OPENAI_API_KEY=your-key
-   supabase functions deploy analyze-meal
-   ```
+2. Run [`supabase/schema.sql`](./supabase/schema.sql) in the Supabase SQL editor. It creates row-level security policies, a private photo bucket and a scheduled cleanup job. A database trigger sets each meal's expiry to three days after creation; the cleanup job deletes expired meal/activity rows and photo objects. The profile table stores the signup username and selected dashboard/day modes.
+3. In the Supabase Dashboard, open **Edge Functions** and create a function named `analyze-meal` using the dashboard editor. Paste in [`supabase/functions/analyze-meal/index.ts`](./supabase/functions/analyze-meal/index.ts) and disable the dashboard's **Verify JWT** gateway option so browser `OPTIONS` preflights reach the function. The handler itself verifies each user's JWT with `supabase.auth.getUser()` before accessing their photo.
+4. In the dashboard's **Edge Function Secrets**, add `OPENAI_API_KEY` with your OpenAI API key. Keep this key server-side; do not put it in `.env.local` or any `VITE_` variable.
 
 The `analyze-meal` Edge Function checks the authenticated user, accesses only that user's private uploaded image, and requests a structured nutrition estimate. The provider key stays server-side. Estimates from photos are approximate; check portions and food labels when accuracy matters.
+
+If you already have a project created from an earlier schema, run [`supabase/migrations/20261208_everyday_mode.sql`](./supabase/migrations/20261208_everyday_mode.sql) in Supabase SQL Editor before selecting Everyday mode. It adds missing profile columns, creates the user-protected activity log table, and extends the existing cleanup job to remove activity logs after three days.
+
+The fueling card opens the regular meal logger, so logged foods update calories and macros eaten and reduce their remaining targets. Logged workout/everyday activity offsets the remaining calorie target only; macro progress remains based on food. Activity-calorie estimates use an optional, unsaved weight entry and are approximate.
 
 ## Privacy and fitness notes
 

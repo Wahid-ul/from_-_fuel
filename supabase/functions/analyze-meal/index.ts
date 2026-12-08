@@ -1,27 +1,23 @@
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-};
+import { createClient } from "npm:@supabase/supabase-js@2";
+import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 
 function respond(body: Record<string, unknown>, status = 200) {
-  return new Response(JSON.stringify(body), {
+  return Response.json(body, {
     status,
-    headers: { ...corsHeaders, "Content-Type": "application/json" },
+    headers: corsHeaders,
   });
 }
 
 Deno.serve(async (request: Request) => {
-  if (request.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  if (request.method === "OPTIONS") return Response.json({ ok: true }, { headers: corsHeaders });
   if (request.method !== "POST") return respond({ error: "Method not allowed." }, 405);
 
   const authorization = request.headers.get("Authorization");
   const projectUrl = Deno.env.get("SUPABASE_URL");
   const anonKey = Deno.env.get("SUPABASE_ANON_KEY");
   const openAiKey = Deno.env.get("OPENAI_API_KEY");
-  if (!authorization || !projectUrl || !anonKey || !openAiKey) {
+  if (!authorization) return respond({ error: "Sign in before analyzing a meal photo." }, 401);
+  if (!projectUrl || !anonKey || !openAiKey) {
     return respond({ error: "Meal analysis is not configured. Contact the project administrator." }, 500);
   }
 
