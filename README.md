@@ -2,7 +2,7 @@
 
 A React nutrition and fitness dashboard. It supports manual meal logging, macro and calorie progress, adjustable daily targets, a beginner-friendly strength/cardio plan, and AI-assisted meal-photo estimates. In the **Log a meal** form, upload a food photo to estimate and prefill the meal name, calories, protein, carbs, and fat; review or edit the estimate before saving.
 
-On the first signed-in visit, a guided tour points out the dashboard, macros, meal logging, activity tracking, and mode switch. Users can skip it; completion is remembered in the current browser for that account.
+On the first signed-in visit, users choose Training or Everyday mode before taking a mode-specific guided tour. The guide explains calorie balance, food-based macro totals, photo estimates, meal logging, activity/workout tracking, goals, and data retention. Users can skip it; setup completion is remembered in the current browser for that account.
 
 ## Run locally
 
