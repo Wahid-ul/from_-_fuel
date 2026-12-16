@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { ChangeEvent, FormEvent, ReactNode } from "react";
 import {
   Activity as ActivityIcon, ArrowRight, ArrowUpRight, Bell, Bike, BedDouble,
-  Camera, Check, ChevronDown, CircleHelp, Clock3, Dumbbell, Flame, Footprints, Heart, Home, Leaf, LogOut, Plus,
+  Camera, Check, CircleHelp, Clock3, Dumbbell, Flame, Footprints, Heart, Home, Leaf, LogOut, Plus,
   Salad, Settings2, Sparkles, Upload, UserRound, X,
 } from "lucide-react";
 import { supabase } from "./lib/supabase";
@@ -43,7 +43,24 @@ type WorkoutDetails = { exercises: WorkoutExercise[] };
 type WorkoutEstimate = { caloriesBurned: number; note: string };
 type MealEstimate = Pick<Meal, "name" | "calories" | "protein" | "carbs" | "fat">;
 type AnalyzedMealPhoto = MealEstimate & { photoPath: string };
-type Tab = "overview" | "nutrition" | "training";
+type Tab = "overview" | "nutrition" | "training" | "profile";
+type HealthProfile = {
+  fullName: string;
+  dateOfBirth: string;
+  heightCm: number | null;
+  weightKg: number | null;
+  activityLevel: string;
+  fitnessGoal: string;
+};
+type ProgressDay = {
+  date: string;
+  calories: number;
+  protein: number;
+  carbs: number;
+  fat: number;
+  activityCalories: number;
+  weightKg: number | null;
+};
 type FeatureTourStep = { target: string; title: string; description: string };
 type FeatureTourPosition = {
   top: number;
@@ -54,6 +71,14 @@ type FeatureTourPosition = {
 };
 
 const initialGoals: Goals = { calories: 2100, protein: 145, carbs: 220, fat: 65 };
+const emptyHealthProfile: HealthProfile = {
+  fullName: "",
+  dateOfBirth: "",
+  heightCm: null,
+  weightKg: null,
+  activityLevel: "",
+  fitnessGoal: "",
+};
 function featureTourStepsFor(mode: ExperienceMode): FeatureTourStep[] {
   const movementStep: FeatureTourStep = mode === "training"
     ? {
@@ -100,9 +125,9 @@ function featureTourStepsFor(mode: ExperienceMode): FeatureTourStep[] {
       description: "Edit your daily calorie, protein, carb, and fat goals any time. Targets are guidance, not medical advice.",
     },
     {
-      target: "tour-mode",
-      title: "Switch your lifestyle view",
-      description: "Open the Form & Fuel menu to change between Training and Everyday modes later.",
+      target: "tour-profile",
+      title: "Update your profile and mode",
+      description: "Open your profile from the user icon to update health details, review three-day progress, or change between Training and Everyday modes.",
     },
     {
       target: "tour-privacy",
@@ -128,6 +153,25 @@ const sampleMeals: Meal[] = [
   { id: "sample-3", name: "Protein shake", time: "3:20 PM", calories: 180, protein: 30, carbs: 8, fat: 3, expiresAt: Date.now() + 86400000 },
 ];
 const expiration = 3 * 24 * 60 * 60 * 1000;
+
+function dateKey(date: Date): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+function recentDateKeys(): string[] {
+  return Array.from({ length: 3 }, (_, index) => {
+    const date = new Date();
+    date.setDate(date.getDate() - (2 - index));
+    return dateKey(date);
+  });
+}
+
+function emptyProgressDay(date: string): ProgressDay {
+  return { date, calories: 0, protein: 0, carbs: 0, fat: 0, activityCalories: 0, weightKg: null };
+}
 
 function readStored<T>(key: string, fallback: T): T {
   try {
@@ -161,7 +205,6 @@ function App() {
   const [showWorkoutForm, setShowWorkoutForm] = useState(false);
   const [activityFormType, setActivityFormType] = useState<ActivityType>("walking");
   const [showGoals, setShowGoals] = useState(false);
-  const [showModeMenu, setShowModeMenu] = useState(false);
   const [showLifestyleChooser, setShowLifestyleChooser] = useState(false);
   const [session, setSession] = useState<{ email: string; userId: string; userName: string } | null>(null);
   const [authLoading, setAuthLoading] = useState(Boolean(supabase));
@@ -169,6 +212,10 @@ function App() {
   const [userName, setUserName] = useState("");
   const [activityMode, setActivityMode] = useState<ActivityMode>("gym");
   const [experienceMode, setExperienceMode] = useState<ExperienceMode>("training");
+  const [healthProfile, setHealthProfile] = useState<HealthProfile>(emptyHealthProfile);
+  const [progressDays, setProgressDays] = useState<ProgressDay[]>(() => recentDateKeys().map(emptyProgressDay));
+  const [progressLoading, setProgressLoading] = useState(false);
+  const [progressError, setProgressError] = useState("");
   const [toast, setToast] = useState("");
   const [busy, setBusy] = useState(false);
   const [workoutDone, setWorkoutDone] = useState(false);
@@ -278,6 +325,7 @@ function App() {
       setMeals(readStored("formfuel-meals", sampleMeals).filter((meal) => meal.expiresAt > Date.now()));
       setActivities([]);
       setGoals(readStored("formfuel-goals", initialGoals));
+      setHealthProfile(emptyHealthProfile);
       setProfileLoading(false);
       return;
     }
@@ -291,7 +339,7 @@ function App() {
           .gte("created_at", startOfDay.toISOString()).order("created_at", { ascending: true }),
         supabase!.from("activity_logs").select("id,activity_type,duration_minutes,calories_burned,workout_details,created_at")
           .gte("created_at", startOfDay.toISOString()).order("created_at", { ascending: true }),
-        supabase!.from("profiles").select("username,activity_mode,experience_mode,calories,protein,carbs,fat")
+        supabase!.from("profiles").select("username,full_name,date_of_birth,height_cm,weight_kg,activity_level,fitness_goal,activity_mode,experience_mode,calories,protein,carbs,fat")
           .eq("id", session!.userId).maybeSingle(),
       ]);
       if (!active) return;
@@ -332,6 +380,14 @@ function App() {
         setUserName(profileResult.data.username || session!.userName);
         setActivityMode(profileResult.data.activity_mode === "rest" ? "rest" : "gym");
         setExperienceMode(profileResult.data.experience_mode === "everyday" ? "everyday" : "training");
+        setHealthProfile({
+          fullName: profileResult.data.full_name ?? "",
+          dateOfBirth: profileResult.data.date_of_birth ?? "",
+          heightCm: profileResult.data.height_cm === null ? null : Number(profileResult.data.height_cm),
+          weightKg: profileResult.data.weight_kg === null ? null : Number(profileResult.data.weight_kg),
+          activityLevel: profileResult.data.activity_level ?? "",
+          fitnessGoal: profileResult.data.fitness_goal ?? "",
+        });
       }
       else {
         const { error } = await supabase!.from("profiles").upsert(
@@ -343,6 +399,7 @@ function App() {
           setGoals(initialGoals);
           setUserName(session!.userName);
           setExperienceMode("training");
+          setHealthProfile(emptyHealthProfile);
         }
       }
     }
@@ -355,6 +412,59 @@ function App() {
       });
     return () => { active = false; };
   }, [session]);
+  useEffect(() => {
+    if (tab !== "profile" || !session || !supabase) return;
+    let active = true;
+    const dates = recentDateKeys();
+    const rangeStart = new Date(`${dates[0]}T00:00:00`);
+    setProgressLoading(true);
+    setProgressError("");
+
+    async function loadProgress() {
+      const [mealResult, activityResult, weightResult] = await Promise.all([
+        supabase!.from("meal_logs").select("created_at,calories,protein,carbs,fat")
+          .gte("created_at", rangeStart.toISOString()).gt("expires_at", new Date().toISOString())
+          .order("created_at", { ascending: true }),
+        supabase!.from("activity_logs").select("created_at,calories_burned")
+          .gte("created_at", rangeStart.toISOString()).gt("expires_at", new Date().toISOString())
+          .order("created_at", { ascending: true }),
+        supabase!.from("weight_checkins").select("checkin_date,weight_kg")
+          .gte("checkin_date", dates[0]).gt("expires_at", new Date().toISOString())
+          .order("checkin_date", { ascending: true }),
+      ]);
+      if (mealResult.error) throw new Error(`Could not load nutrition progress: ${mealResult.error.message}`);
+      if (activityResult.error) throw new Error(`Could not load activity progress: ${activityResult.error.message}`);
+      if (weightResult.error) throw new Error(`Could not load weight progress: ${weightResult.error.message}`);
+
+      const days = new Map(dates.map((date) => [date, emptyProgressDay(date)]));
+      for (const meal of mealResult.data ?? []) {
+        const day = days.get(dateKey(new Date(meal.created_at)));
+        if (!day) continue;
+        day.calories += meal.calories;
+        day.protein += Number(meal.protein);
+        day.carbs += Number(meal.carbs);
+        day.fat += Number(meal.fat);
+      }
+      for (const activity of activityResult.data ?? []) {
+        const day = days.get(dateKey(new Date(activity.created_at)));
+        if (day) day.activityCalories += activity.calories_burned;
+      }
+      for (const checkin of weightResult.data ?? []) {
+        const day = days.get(checkin.checkin_date);
+        if (day) day.weightKg = Number(checkin.weight_kg);
+      }
+      if (active) setProgressDays(dates.map((date) => days.get(date)!));
+    }
+
+    void loadProgress()
+      .catch((progressLoadError: unknown) => {
+        if (active) setProgressError(progressLoadError instanceof Error ? progressLoadError.message : "Could not load three-day progress.");
+      })
+      .finally(() => {
+        if (active) setProgressLoading(false);
+      });
+    return () => { active = false; };
+  }, [tab, session?.userId]);
   useEffect(() => {
     if (!toast) return;
     const timeout = window.setTimeout(() => setToast(""), 3800);
@@ -498,7 +608,6 @@ function App() {
   }
 
   async function changeExperienceMode(mode: ExperienceMode): Promise<boolean> {
-    setShowModeMenu(false);
     if (mode === experienceMode) return true;
     if (supabase && session) {
       const { error } = await supabase.from("profiles").upsert(
@@ -511,8 +620,51 @@ function App() {
       }
     }
     setExperienceMode(mode);
-    setTab("overview");
+    if (tab !== "profile") setTab("overview");
     setWorkoutDone(false);
+    return true;
+  }
+
+  async function saveHealthProfile(profile: HealthProfile): Promise<boolean> {
+    if (!supabase || !session) return false;
+    const { error } = await supabase.from("profiles").update({
+      full_name: profile.fullName.trim() || null,
+      date_of_birth: profile.dateOfBirth || null,
+      height_cm: profile.heightCm,
+      weight_kg: profile.weightKg,
+      activity_level: profile.activityLevel || null,
+      fitness_goal: profile.fitnessGoal || null,
+    }).eq("id", session.userId);
+    if (error) {
+      setToast(`Could not save your health profile: ${error.message}`);
+      return false;
+    }
+    setHealthProfile({ ...profile, fullName: profile.fullName.trim() });
+    setToast("Health profile saved. Nutrition targets remain unchanged.");
+    return true;
+  }
+
+  async function saveWeightCheckin(weight: number): Promise<boolean> {
+    if (!supabase || !session) return false;
+    if (!Number.isFinite(weight) || weight < 20 || weight > 300) {
+      setToast("Weight must be between 20 and 300 kg.");
+      return false;
+    }
+    const checkinDate = dateKey(new Date());
+    const { error } = await supabase.rpc("save_weight_checkin", {
+      p_weight_kg: Math.round(weight * 10) / 10,
+      p_checkin_date: checkinDate,
+    });
+    if (error) {
+      setToast(`Could not save your weight check-in: ${error.message}`);
+      return false;
+    }
+    const roundedWeight = Math.round(weight * 10) / 10;
+    setHealthProfile((profile) => ({ ...profile, weightKg: roundedWeight }));
+    setProgressDays((previous) => previous.map((day) => day.date === checkinDate
+      ? { ...day, weightKg: roundedWeight }
+      : day));
+    setToast("Today's weight check-in saved.");
     return true;
   }
 
@@ -615,12 +767,13 @@ function App() {
   return (
     <div className={`app-shell mode-${experienceMode}`}>
       <aside className="sidebar">
-        <ModePicker mode={experienceMode} open={showModeMenu} onToggle={() => setShowModeMenu((open) => !open)} onSelect={changeExperienceMode} />
+        <Brand />
         <div className="sidebar-label">WORKSPACE</div>
         <nav className="main-nav" aria-label="Main navigation">
           <NavButton active={tab === "overview"} onClick={() => setTab("overview")} icon={<Home size={18} />} label="Overview" />
           <NavButton active={tab === "nutrition"} onClick={() => setTab("nutrition")} icon={<Salad size={18} />} label="Nutrition" />
           <NavButton active={tab === "training"} onClick={() => setTab("training")} icon={experienceMode === "training" ? <Dumbbell size={18} /> : <Footprints size={18} />} label={experienceMode === "training" ? "Training plan" : "Everyday movement"} />
+          <NavButton active={tab === "profile"} onClick={() => setTab("profile")} icon={<UserRound size={18} />} label="Profile & progress" />
         </nav>
         <div className="sidebar-spacer" />
         <div className="sidebar-coach">
@@ -642,18 +795,31 @@ function App() {
 
       <main className="main-content">
         <header className="topbar">
-          <div className="mobile-brand-wrap"><ModePicker mobile mode={experienceMode} open={showModeMenu} onToggle={() => setShowModeMenu((open) => !open)} onSelect={changeExperienceMode} /></div>
-          <div className="breadcrumb"><span>Workspace</span><span className="crumb-slash">/</span><strong>{tab === "overview" ? "Overview" : tab === "nutrition" ? "Nutrition" : experienceMode === "training" ? "Training plan" : "Everyday movement"}</strong></div>
+          <div className="mobile-brand-wrap"><Brand mobile /></div>
+          <div className="breadcrumb"><span>Workspace</span><span className="crumb-slash">/</span><strong>{tab === "overview" ? "Overview" : tab === "nutrition" ? "Nutrition" : tab === "profile" ? "Profile & progress" : experienceMode === "training" ? "Training plan" : "Everyday movement"}</strong></div>
           <div className="topbar-actions">
             <div className="today-pill"><span className="status-dot" /> {new Date().toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })}</div>
             <button className="icon-button notification-button" aria-label="Notifications" onClick={() => setToast("You're all caught up.")}><Bell size={18} /><i /></button>
-            <button className="top-avatar" aria-label={`Sign out ${userName}`} title={`Signed in as ${userName} (${session.email}) · click to sign out`} onClick={signOut}>
+            <button className="top-avatar" aria-label="Open profile and progress" title="Profile and progress" data-tour="tour-profile" onClick={() => setTab("profile")}>
               {avatarInitial(userName)}<i className="avatar-online" />
             </button>
           </div>
         </header>
 
         <div className="page-wrap">
+          {tab === "profile" ? <ProfilePage
+            email={session.email}
+            profile={healthProfile}
+            progressDays={progressDays}
+            progressLoading={progressLoading}
+            progressError={progressError}
+            experienceMode={experienceMode}
+            goals={goals}
+            onSaveProfile={saveHealthProfile}
+            onSaveWeight={saveWeightCheckin}
+            onChangeMode={changeExperienceMode}
+            onSignOut={signOut}
+          /> : <>
           <div className="page-heading">
             <div>
               <div className="eyebrow">{tab === "training" ? experienceMode === "training" ? (activityMode === "gym" ? "YOUR GYM-DAY PLAN" : "YOUR REST-DAY PLAN") : "MOVEMENT THAT FITS YOUR DAY" : tab === "nutrition" ? "YOUR DAILY INTAKE" : experienceMode === "training" ? "YOUR DAILY NUTRITION" : "FOOD INTAKE & DAILY MOVEMENT"}</div>
@@ -757,6 +923,7 @@ function App() {
             </aside>
           </div>
           <footer className="page-footer"><span>Be consistent, not perfect. You’ve got this.</span><button onClick={() => setShowGoals(true)}>Personalize your plan <ArrowRight size={14} /></button></footer>
+          </>}
         </div>
       </main>
 
@@ -795,33 +962,245 @@ function NavButton({ active, onClick, icon, label }: { active: boolean; onClick:
   return <button className={`nav-item ${active ? "active" : ""}`} onClick={onClick}>{icon}<span>{label}</span>{active && <span className="nav-active-mark" />}</button>;
 }
 
-function ModePicker({ mode, open, onToggle, onSelect, mobile = false }: {
-  mode: ExperienceMode;
-  open: boolean;
-  onToggle: () => void;
-  onSelect: (mode: ExperienceMode) => void;
-  mobile?: boolean;
-}) {
-  return <div className={`brand-mode-picker ${mobile ? "mobile-mode-picker" : ""}`} data-tour="tour-mode">
-    <button className="brand" type="button" aria-expanded={open} aria-haspopup="menu" onClick={onToggle}>
-      <span className="brand-mark"><ActivityIcon size={21} strokeWidth={2.8} /></span>
-      <span>form<span className="brand-light">&fuel</span></span>
-      <span className="brand-mode-caret"><ChevronDown size={14} /></span>
-    </button>
-    {open && <div className="mode-menu" role="menu" aria-label="Switch app mode">
-      <div className="mode-menu-heading">CHOOSE YOUR EXPERIENCE</div>
-      <button className={mode === "training" ? "mode-option selected" : "mode-option"} role="menuitemradio" aria-checked={mode === "training"} onClick={() => onSelect("training")}>
-        <span className="mode-option-icon"><Dumbbell size={16} /></span>
-        <span><strong>Training mode</strong><small>Gym plans and recovery days</small></span>
-        {mode === "training" && <Check size={15} />}
-      </button>
-      <button className={mode === "everyday" ? "mode-option selected" : "mode-option"} role="menuitemradio" aria-checked={mode === "everyday"} onClick={() => onSelect("everyday")}>
-        <span className="mode-option-icon"><Footprints size={16} /></span>
-        <span><strong>Everyday mode</strong><small>Daily movement, no gym plan</small></span>
-        {mode === "everyday" && <Check size={15} />}
-      </button>
-    </div>}
+function Brand({ mobile = false }: { mobile?: boolean }) {
+  return <div className={`brand${mobile ? " mobile-brand" : ""}`} aria-label="Form & Fuel">
+    <span className="brand-mark"><ActivityIcon size={21} strokeWidth={2.8} /></span>
+    <span>form<span className="brand-light">&fuel</span></span>
   </div>;
+}
+
+function ProfilePage({ email, profile, progressDays, progressLoading, progressError, experienceMode, goals, onSaveProfile, onSaveWeight, onChangeMode, onSignOut }: {
+  email: string;
+  profile: HealthProfile;
+  progressDays: ProgressDay[];
+  progressLoading: boolean;
+  progressError: string;
+  experienceMode: ExperienceMode;
+  goals: Goals;
+  onSaveProfile: (profile: HealthProfile) => Promise<boolean>;
+  onSaveWeight: (weight: number) => Promise<boolean>;
+  onChangeMode: (mode: ExperienceMode) => Promise<boolean>;
+  onSignOut: () => void;
+}) {
+  const [form, setForm] = useState(profile);
+  const [weightInput, setWeightInput] = useState(profile.weightKg?.toString() ?? "");
+  const [savingProfile, setSavingProfile] = useState(false);
+  const [savingWeight, setSavingWeight] = useState(false);
+  const [savingMode, setSavingMode] = useState(false);
+
+  useEffect(() => {
+    setForm(profile);
+    setWeightInput(profile.weightKg?.toString() ?? "");
+  }, [profile]);
+
+  async function submitProfile(event: FormEvent) {
+    event.preventDefault();
+    setSavingProfile(true);
+    try {
+      await onSaveProfile(form);
+    } finally {
+      setSavingProfile(false);
+    }
+  }
+
+  async function submitWeight(event: FormEvent) {
+    event.preventDefault();
+    const weight = Number(weightInput);
+    if (!Number.isFinite(weight) || weight < 20 || weight > 300) return;
+    setSavingWeight(true);
+    try {
+      await onSaveWeight(weight);
+    } finally {
+      setSavingWeight(false);
+    }
+  }
+
+  async function selectMode(mode: ExperienceMode) {
+    setSavingMode(true);
+    try {
+      await onChangeMode(mode);
+    } finally {
+      setSavingMode(false);
+    }
+  }
+
+  return <div className="profile-page">
+    <div className="page-heading profile-heading">
+      <div>
+        <div className="eyebrow">YOUR ACCOUNT</div>
+        <h1>Profile & progress</h1>
+        <p>Manage your health details and review your recent habits.</p>
+      </div>
+      <button className="button button-outline" onClick={() => void onSignOut()}><LogOut size={15} /> Sign out</button>
+    </div>
+
+    <div className="profile-top-grid">
+      <section className="card profile-card">
+        <div className="section-heading">
+          <div><div className="section-kicker">PERSONAL DETAILS</div><h2>Health profile</h2></div>
+          <span className="profile-email">{email}</span>
+        </div>
+        <form className="profile-form" onSubmit={(event) => void submitProfile(event)}>
+          <label className="form-label">Full name
+            <input type="text" maxLength={100} value={form.fullName} onChange={(event) => setForm({ ...form, fullName: event.target.value })} placeholder="Your name" />
+          </label>
+          <label className="form-label">Date of birth
+            <input type="date" max={dateKey(new Date())} value={form.dateOfBirth} onChange={(event) => setForm({ ...form, dateOfBirth: event.target.value })} />
+          </label>
+          <label className="form-label">Height (cm)
+            <input type="number" min="50" max="270" step="0.1" value={form.heightCm ?? ""} onChange={(event) => setForm({ ...form, heightCm: event.target.value ? Number(event.target.value) : null })} placeholder="e.g. 170" />
+          </label>
+          <label className="form-label">Current weight (kg)
+            <input type="number" min="20" max="300" step="0.1" value={form.weightKg ?? ""} onChange={(event) => setForm({ ...form, weightKg: event.target.value ? Number(event.target.value) : null })} placeholder="e.g. 68" />
+          </label>
+          <label className="form-label">Activity level
+            <select value={form.activityLevel} onChange={(event) => setForm({ ...form, activityLevel: event.target.value })}>
+              <option value="">Select activity level</option>
+              <option value="sedentary">Mostly sitting</option>
+              <option value="light">Lightly active</option>
+              <option value="moderate">Moderately active</option>
+              <option value="active">Very active</option>
+              <option value="very_active">Highly active</option>
+            </select>
+          </label>
+          <label className="form-label">Fitness goal
+            <select value={form.fitnessGoal} onChange={(event) => setForm({ ...form, fitnessGoal: event.target.value })}>
+              <option value="">Select a goal</option>
+              <option value="maintain">Maintain weight</option>
+              <option value="lose_weight">Lose weight</option>
+              <option value="gain_weight">Gain weight</option>
+              <option value="build_strength">Build strength</option>
+              <option value="general_fitness">General fitness</option>
+            </select>
+          </label>
+          <div className="profile-form-actions">
+            <button type="submit" className="button button-dark" disabled={savingProfile}>{savingProfile ? "Saving..." : "Save health profile"}</button>
+            <small>Your calorie and macro targets stay as you set them.</small>
+          </div>
+        </form>
+        <div className="profile-mode-row">
+          <span><strong>Dashboard mode</strong><small>Choose the experience that fits you.</small></span>
+          <select aria-label="Dashboard mode" value={experienceMode} disabled={savingMode} onChange={(event) => {
+            const mode = event.target.value;
+            if (mode === "training" || mode === "everyday") void selectMode(mode);
+          }}>
+            <option value="training">Training</option>
+            <option value="everyday">Everyday</option>
+          </select>
+        </div>
+      </section>
+
+      <section className="card weight-checkin-card">
+        <div className="section-kicker">DAILY CHECK-IN</div>
+        <h2>Track your weight</h2>
+        <p>Save today's check-in to update your profile and three-day weight trend.</p>
+        <form className="weight-checkin-form" onSubmit={(event) => void submitWeight(event)}>
+          <label className="form-label">Weight in kilograms
+            <input type="number" min="20" max="300" step="0.1" required value={weightInput} onChange={(event) => setWeightInput(event.target.value)} placeholder="e.g. 68.5" />
+          </label>
+          <button type="submit" className="button button-dark" disabled={savingWeight || !weightInput}>{savingWeight ? "Saving..." : "Save today's weight"}</button>
+        </form>
+        <div className="retention-hint"><Clock3 size={14} /> Dated check-ins are kept for 3 days. Your latest weight remains in your profile.</div>
+      </section>
+    </div>
+
+    <section className="progress-section">
+      <div className="section-heading">
+        <div><div className="section-kicker">RECENT ACTIVITY</div><h2>Three-day progress</h2></div>
+        <span className="progress-target-note">Daily targets: {goals.calories.toLocaleString()} kcal · P {goals.protein}g · C {goals.carbs}g · F {goals.fat}g</span>
+      </div>
+      {progressLoading && <div className="progress-message">Loading your recent progress...</div>}
+      {progressError && <div className="form-error progress-error" role="alert">{progressError}</div>}
+      {!progressLoading && !progressError && <div className="progress-chart-grid">
+        <WeightTrendChart days={progressDays} />
+        <ProgressBarChart title="Calories eaten" metric="calories" days={progressDays} target={goals.calories} color="green" unit="kcal" />
+        <ProgressMacroChart days={progressDays} goals={goals} />
+        <ProgressBarChart title="Activity calories" metric="activityCalories" days={progressDays} color="orange" unit="kcal" />
+      </div>}
+      <p className="profile-retention-note">Meals, activity logs, and dated weight check-ins are automatically removed after 3 days. Health profile details remain until you edit them.</p>
+    </section>
+  </div>;
+}
+
+function ProgressBarChart({ title, metric, days, target, color, unit }: {
+  title: string;
+  metric: "calories" | "activityCalories";
+  days: ProgressDay[];
+  target?: number;
+  color: string;
+  unit: string;
+}) {
+  const maxValue = Math.max(target ?? 0, ...days.map((day) => day[metric]), 1);
+  return <section className="card progress-chart-card">
+    <div className="section-kicker">THREE-DAY TREND</div>
+    <h3>{title}</h3>
+    <div className="progress-chart-bars">
+      {days.map((day) => {
+        const value = day[metric];
+        const height = value ? Math.max(value / maxValue * 100, 4) : 0;
+        return <div className="progress-chart-column" key={day.date}>
+          <strong>{value.toLocaleString()} <small>{unit}</small></strong>
+          <div className="progress-bar-rail"><span className={`progress-bar-fill ${color}`} style={{ height: `${height}%` }} /></div>
+          <span>{formatProgressDay(day.date)}</span>
+        </div>;
+      })}
+    </div>
+    {target !== undefined && <div className="chart-target-note">Daily goal: {target.toLocaleString()} {unit}</div>}
+  </section>;
+}
+
+function ProgressMacroChart({ days, goals }: { days: ProgressDay[]; goals: Goals }) {
+  const series: Array<{ key: "protein" | "carbs" | "fat"; name: string; color: string; goal: number }> = [
+    { key: "protein", name: "Protein", color: "protein", goal: goals.protein },
+    { key: "carbs", name: "Carbs", color: "carbs", goal: goals.carbs },
+    { key: "fat", name: "Fat", color: "fat", goal: goals.fat },
+  ];
+  return <section className="card progress-chart-card">
+    <div className="section-kicker">THREE-DAY TREND</div>
+    <h3>Macros eaten</h3>
+    <div className="macro-progress-days">
+      {days.map((day) => <div className="macro-progress-day" key={day.date}>
+        <span>{formatProgressDay(day.date)}</span>
+        <div className="macro-progress-bars">
+          {series.map((item) => <div className="macro-progress-row" key={item.key}>
+            <small>{item.name}</small><div className="macro-progress-rail"><span className={item.color} style={{ width: `${Math.min(day[item.key] / item.goal * 100, 100)}%` }} /></div><strong>{day[item.key]}g</strong>
+          </div>)}
+        </div>
+      </div>)}
+    </div>
+    <div className="chart-target-note">Bars show progress toward your saved daily macro goals.</div>
+  </section>;
+}
+
+function WeightTrendChart({ days }: { days: ProgressDay[] }) {
+  const points = days.flatMap((day, index) => day.weightKg === null ? [] : [{ x: 18 + index * 132, weight: day.weightKg }]);
+  const values = points.map((point) => point.weight);
+  const low = Math.min(...values);
+  const high = Math.max(...values);
+  const coordinates = points.map((point) => ({
+    x: point.x,
+    y: values.length < 2 || high === low ? 75 : 125 - ((point.weight - low) / (high - low)) * 95,
+  }));
+  return <section className="card progress-chart-card">
+    <div className="section-kicker">THREE-DAY TREND</div>
+    <h3>Weight check-ins</h3>
+    {points.length ? <>
+      <svg className="weight-chart" viewBox="0 0 300 150" role="img" aria-label="Weight check-ins over the last three days">
+        {[30, 75, 120].map((y) => <line key={y} x1="10" x2="290" y1={y} y2={y} className="weight-chart-gridline" />)}
+        {coordinates.length > 1 && <polyline points={coordinates.map((point) => `${point.x},${point.y}`).join(" ")} className="weight-chart-line" />}
+        {coordinates.map((point, index) => <g key={point.x}>
+          <circle cx={point.x} cy={point.y} r="5" className="weight-chart-point" />
+          <text x={point.x} y={point.y - 12} textAnchor="middle" className="weight-chart-value">{values[index].toFixed(1)}</text>
+        </g>)}
+      </svg>
+      <div className="weight-chart-dates">{days.map((day) => <span key={day.date}>{formatProgressDay(day.date)}</span>)}</div>
+      <div className="chart-target-note">Weight is shown in kilograms.</div>
+    </> : <div className="progress-empty">Add a daily check-in to see your weight trend.</div>}
+  </section>;
+}
+
+function formatProgressDay(date: string): string {
+  return new Date(`${date}T12:00:00`).toLocaleDateString(undefined, { weekday: "short" });
 }
 
 function MacroCard({ label, current, target, unit, color, icon }: { label: string; current: number; target: number; unit: string; color: string; icon: ReactNode }) {
@@ -1385,7 +1764,7 @@ function LifestyleChooser({ userName, onContinue }: {
         </div>
         {error && <div className="form-error" role="alert">{error}</div>}
         <button className="button button-dark lifestyle-continue" type="submit" disabled={saving || !selectedMode}>
-          {saving ? "Saving your choice..." : "Continue to your guide"} <ArrowRight size={16} />
+F          {saving ? "Saving your choice..." : "Continue to your guide"} <ArrowRight size={16} />
         </button>
       </form>
       <p className="lifestyle-note">You can switch modes anytime from the Form & Fuel menu.</p>
