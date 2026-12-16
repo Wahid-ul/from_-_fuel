@@ -406,6 +406,27 @@ button:disabled { opacity: .6; cursor: not-allowed; }
 .toast > button { width: 24px; height: 24px; display: grid; place-items: center; margin-left: auto; border: 0; color: #949c95; background: none; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; clip-path: inset(50%); }
 
+.feature-tour-backdrop { position: fixed; z-index: 20; inset: 0; background: transparent; }
+.feature-tour-spotlight { position: fixed; z-index: 21; pointer-events: none; border: 2px solid #fff; border-radius: 11px; box-shadow: 0 0 0 9999px rgba(24,33,27,.62),0 0 0 5px rgba(255,255,255,.22); transition: top .2s ease,left .2s ease,width .2s ease,height .2s ease; }
+.feature-tour-card { position: fixed; z-index: 22; width: min(380px,calc(100vw - 32px)); padding: 18px; visibility: hidden; border: 1px solid #e6ebe3; border-radius: 13px; color: #29352d; background: #fff; box-shadow: 0 18px 55px rgba(19,31,22,.24); transform: translate(-50%,-50%); }
+.feature-tour-card.positioned { visibility: visible; transform: none; }
+.feature-tour-card::before { position: absolute; left: var(--tour-arrow-left,50%); width: 0; height: 0; content: ""; transform: translateX(-50%); }
+.feature-tour-card[data-arrow="above"]::before { top: -9px; border-right: 9px solid transparent; border-bottom: 10px solid #fff; border-left: 9px solid transparent; }
+.feature-tour-card[data-arrow="below"]::before { bottom: -9px; border-top: 10px solid #fff; border-right: 9px solid transparent; border-left: 9px solid transparent; }
+.feature-tour-topline { display: flex; align-items: center; gap: 8px; color: #8a9689; font-size: 9px; font-weight: 700; letter-spacing: .8px; }
+.feature-tour-icon { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 8px; color: #64845c; background: #eef4e9; }
+.feature-tour-close { width: 27px; height: 27px; display: grid; place-items: center; margin-left: auto; border: 0; border-radius: 6px; color: #929b93; background: transparent; }
+.feature-tour-close:hover { background: #f3f5f1; }
+.feature-tour-progress { display: flex; gap: 4px; margin: 13px 0 15px; }
+.feature-tour-progress span { height: 3px; flex: 1; border-radius: 5px; background: #edf0eb; }
+.feature-tour-progress span.active { background: #77956e; }
+.feature-tour-card h2 { margin: 0; color: #29352d; font: 700 17px "Manrope",sans-serif; letter-spacing: -.3px; }
+.feature-tour-card > p { margin: 7px 0 17px; color: #7e8980; font-size: 11px; line-height: 1.6; }
+.feature-tour-actions { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.feature-tour-skip { min-height: 35px; padding: 0 4px; border: 0; color: #858f87; background: transparent; font-size: 10px; }
+.feature-tour-skip:hover { color: #4b7046; }
+.feature-tour-actions .button { min-height: 35px; padding: 0 12px; font-size: 10px; }
+
 .auth-screen { min-height: 100vh; position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 38px 20px; background: radial-gradient(ellipse at 50% 35%,#fff 0%,#f8f9f5 51%,#eef2eb 100%); }
 .auth-brand { position: absolute; top: 28px; left: 34px; margin: 0; }
 .auth-card { width: min(100%,430px); padding: 32px; border: 1px solid #e8ece6; border-radius: 15px; background: #fff; box-shadow: 0 12px 45px rgba(37,49,38,.07); }
@@ -459,6 +480,8 @@ button:disabled { opacity: .6; cursor: not-allowed; }
   .workout-exercise-editor { grid-template-columns: minmax(0,1fr); max-height: 43vh; }
   .workout-modal-actions { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); }
   .workout-modal-actions > :first-child { grid-column: 1 / -1; }
+  .feature-tour-card { padding: 16px; }
+  .feature-tour-card > p { font-size: 10px; }
   .auth-screen { justify-content: center; padding: 75px 16px 27px; }
   .auth-brand { top: 22px; left: 18px; font-size: 18px; }
   .auth-card { padding: 25px 21px; }

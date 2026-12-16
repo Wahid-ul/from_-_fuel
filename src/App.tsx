@@ -44,8 +44,43 @@ type WorkoutEstimate = { caloriesBurned: number; note: string };
 type MealEstimate = Pick<Meal, "name" | "calories" | "protein" | "carbs" | "fat">;
 type AnalyzedMealPhoto = MealEstimate & { photoPath: string };
 type Tab = "overview" | "nutrition" | "training";
+type FeatureTourStep = { target: string; title: string; description: string };
+type FeatureTourPosition = {
+  top: number;
+  left: number;
+  arrowLeft: number;
+  side: "above" | "below";
+  spotlight: { top: number; left: number; width: number; height: number } | null;
+};
 
 const initialGoals: Goals = { calories: 2100, protein: 145, carbs: 220, fat: 65 };
+const featureTourSteps: FeatureTourStep[] = [
+  {
+    target: "tour-calories",
+    title: "Your daily overview",
+    description: "See calories eaten, activity, and your remaining calorie target together.",
+  },
+  {
+    target: "tour-macros",
+    title: "Keep an eye on macros",
+    description: "Track protein, carbohydrates, and fats from the meals you log.",
+  },
+  {
+    target: "tour-log-meal",
+    title: "Log meals your way",
+    description: "Enter food manually or upload a meal photo for an AI nutrition estimate.",
+  },
+  {
+    target: "tour-movement",
+    title: "Track movement and workouts",
+    description: "Record strength sessions or everyday movement. Estimates offset calories; macros stay based on food.",
+  },
+  {
+    target: "tour-mode",
+    title: "Choose your experience",
+    description: "Use this menu to switch between Training and Everyday modes whenever you like.",
+  },
+];
 const activityOptions: Array<{ value: ActivityType; label: string; met: number }> = [
   { value: "walking", label: "Walking", met: 3.5 },
   { value: "cycling", label: "Cycling", met: 6.8 },
@@ -105,6 +140,7 @@ function App() {
   const [toast, setToast] = useState("");
   const [busy, setBusy] = useState(false);
   const [workoutDone, setWorkoutDone] = useState(false);
+  const [tourStep, setTourStep] = useState<number | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
 
   const demoMode = !supabase;
@@ -173,6 +209,22 @@ function App() {
       listener.subscription.unsubscribe();
     };
   }, []);
+  useEffect(() => {
+    if (!session) {
+      setTourStep(null);
+      return;
+    }
+    let tourCompleted = false;
+    try {
+      tourCompleted = localStorage.getItem(`formfuel-tour-complete:${session.userId}`) === "true";
+    } catch {
+      setToast("This browser could not read the tour preference. The guide will be shown.");
+    }
+    if (!tourCompleted) {
+      setTab("overview");
+      setTourStep(0);
+    }
+  }, [session]);
   useEffect(() => {
     if (!supabase) return;
     if (!session) {
@@ -471,6 +523,17 @@ function App() {
     setShowActivityForm(true);
   }
 
+  function finishTour() {
+    if (session) {
+      try {
+        localStorage.setItem(`formfuel-tour-complete:${session.userId}`, "true");
+      } catch {
+        setToast("The guide closed, but this browser could not save that you completed it.");
+      }
+    }
+    setTourStep(null);
+  }
+
   if (authLoading) return <AuthLoading />;
   if (!session) return <AuthPage configured={Boolean(supabase)} />;
 
@@ -529,7 +592,7 @@ function App() {
               </div>}
               <button className="button button-outline" onClick={() => setShowGoals(true)}><Settings2 size={16} /> Edit goals</button>
               {experienceMode === "everyday" && <button className="button button-outline" onClick={() => openActivityForm()}><Plus size={16} /> Log activity</button>}
-              <button className="button button-dark" onClick={() => setShowMealForm(true)}><Plus size={17} /> Log a meal</button>
+              <button className="button button-dark" data-tour="tour-log-meal" onClick={() => setShowMealForm(true)}><Plus size={17} /> Log a meal</button>
             </div>
           </div>
 
@@ -546,7 +609,7 @@ function App() {
                   : <EverydayMovementPanel activities={activities} totals={activityTotals} onAdd={() => openActivityForm()} />
               ) : (
                 <>
-                  <section className="card calorie-card">
+                  <section className="card calorie-card" data-tour="tour-calories">
                     <div className="card-title-row">
                       <div><div className="section-kicker">DAILY ENERGY</div><h2>Calories</h2></div>
                       <span className="soft-badge"><Flame size={14} /> Today's fuel</span>
@@ -560,7 +623,7 @@ function App() {
                     <div className="calorie-footer"><span><span className="mini-dot eaten-dot" /> Eaten <strong>{totals.calories.toLocaleString()} kcal</strong></span><span><span className="mini-dot remaining-dot" /> Activity <strong>−{activityTotals.calories.toLocaleString()} kcal</strong></span><span>Net <strong>{netCalories.toLocaleString()} kcal</strong></span></div>
                   </section>
 
-                  <section className="macro-section">
+                  <section className="macro-section" data-tour="tour-macros">
                     <div className="section-heading"><div><div className="section-kicker">THE BUILDING BLOCKS</div><h2>Macros at a glance</h2></div><button className="text-button" onClick={() => setTab("nutrition")}>Full breakdown <ArrowRight size={15} /></button></div>
                     <div className="macro-grid">
                       <MacroCard label="Protein" current={totals.protein} target={goals.protein} unit="g" color="green" icon={<span className="macro-icon protein-icon"><Dumbbell size={16} /></span>} />
@@ -597,7 +660,7 @@ function App() {
                 burnedCalories={activityTotals.calories}
                 onLogMeal={() => setShowMealForm(true)}
               />
-              {experienceMode === "training" ? <section className="card workout-card">
+              {experienceMode === "training" ? <section className="card workout-card" data-tour="tour-movement">
                 <div className="workout-card-header"><span className="workout-icon">{activityMode === "gym" ? <Dumbbell size={18} /> : <BedDouble size={18} />}</span><span className="workout-label">{activityMode === "gym" ? "GYM-DAY MOVEMENT" : "REST-DAY RECOVERY"}</span><button className="more-button" aria-label="View today's plan" onClick={() => setTab("training")}><ArrowRight size={17} /></button></div>
                 <h2>{activityMode === "gym" ? "Strength + a little sweat" : "Recovery is part of the plan"}</h2>
                 <p>{activityMode === "gym" ? "A full-body strength session and an easy walk. Adjust the pace to how you feel." : "No workout required today. Rest, or choose gentle movement if it feels good."}</p>
@@ -642,6 +705,11 @@ function App() {
       />}
       {showActivityForm && <ActivityModal initialType={activityFormType} onClose={() => setShowActivityForm(false)} onSave={addActivity} />}
       {showGoals && <GoalsModal goals={goals} onClose={() => setShowGoals(false)} onSave={saveGoals} />}
+      {tourStep !== null && <FeatureTour
+        stepIndex={tourStep}
+        onSkip={finishTour}
+        onNext={() => tourStep === featureTourSteps.length - 1 ? finishTour() : setTourStep(tourStep + 1)}
+      />}
       {toast && <div className="toast"><span className="toast-check"><Check size={14} /></span>{toast}<button aria-label="Dismiss notification" onClick={() => setToast("")}><X size={15} /></button></div>}
     </div>
   );
@@ -658,7 +726,7 @@ function ModePicker({ mode, open, onToggle, onSelect, mobile = false }: {
   onSelect: (mode: ExperienceMode) => void;
   mobile?: boolean;
 }) {
-  return <div className={`brand-mode-picker ${mobile ? "mobile-mode-picker" : ""}`}>
+  return <div className={`brand-mode-picker ${mobile ? "mobile-mode-picker" : ""}`} data-tour="tour-mode">
     <button className="brand" type="button" aria-expanded={open} aria-haspopup="menu" onClick={onToggle}>
       <span className="brand-mark"><ActivityIcon size={21} strokeWidth={2.8} /></span>
       <span>form<span className="brand-light">&fuel</span></span>
@@ -712,7 +780,7 @@ function MealRow({ meal }: { meal: Meal }) {
 }
 
 function EverydayActivityCard({ activities, totals, onAdd }: { activities: ActivityLog[]; totals: { calories: number; minutes: number }; onAdd: () => void }) {
-  return <section className="card everyday-activity-card">
+  return <section className="card everyday-activity-card" data-tour="tour-movement">
     <div className="workout-card-header"><span className="workout-icon"><Footprints size={18} /></span><span className="workout-label">DAILY CALORIE UTILIZATION</span><button className="more-button" aria-label="Open everyday movement" onClick={onAdd}><Plus size={17} /></button></div>
     <h2>Spend your day moving</h2>
     <p>Log everyday activities to see estimated calories used. This is separate from your food goal.</p>
@@ -1178,6 +1246,136 @@ function GoalsModal({ goals, onClose, onSave }: { goals: Goals; onClose: () => v
     {error && <div className="form-error">{error}</div>}
     <div className="modal-actions"><button type="button" className="button button-outline" onClick={onClose}>Cancel</button><button type="submit" className="button button-dark" disabled={saving}>{saving ? "Saving..." : "Save goals"}</button></div>
   </form></Modal>;
+}
+
+function FeatureTour({ stepIndex, onSkip, onNext }: { stepIndex: number; onSkip: () => void; onNext: () => void }) {
+  const [position, setPosition] = useState<FeatureTourPosition | null>(null);
+  const cardRef = useRef<HTMLDivElement>(null);
+  const step = featureTourSteps[stepIndex];
+
+  useEffect(() => {
+    let frame = 0;
+    let timer = 0;
+
+    function measure() {
+      const candidates = Array.from(document.querySelectorAll<HTMLElement>(`[data-tour="${step.target}"]`));
+      const target = candidates.find((candidate) => {
+        const bounds = candidate.getBoundingClientRect();
+        return bounds.width > 0 && bounds.height > 0 && getComputedStyle(candidate).visibility !== "hidden";
+      });
+      if (!target) {
+        setPosition({
+          top: Math.max(16, (window.innerHeight - 230) / 2),
+          left: 16,
+          arrowLeft: 32,
+          side: "above",
+          spotlight: null,
+        });
+        return;
+      }
+
+      const bounds = target.getBoundingClientRect();
+      const cardWidth = cardRef.current?.getBoundingClientRect().width ?? Math.min(380, window.innerWidth - 32);
+      const cardHeight = cardRef.current?.getBoundingClientRect().height ?? 230;
+      const gap = 18;
+      const margin = 16;
+      const left = Math.max(margin, Math.min(
+        bounds.left + bounds.width / 2 - cardWidth / 2,
+        window.innerWidth - cardWidth - margin,
+      ));
+      const roomBelow = window.innerHeight - bounds.bottom;
+      const roomAbove = bounds.top;
+      const placeBelow = roomBelow >= cardHeight + gap + margin || roomBelow >= roomAbove;
+      const rawTop = placeBelow ? bounds.bottom + gap : bounds.top - cardHeight - gap;
+      const top = Math.max(margin, Math.min(rawTop, window.innerHeight - cardHeight - margin));
+
+      setPosition({
+        top,
+        left,
+        arrowLeft: Math.max(20, Math.min(bounds.left + bounds.width / 2 - left, cardWidth - 20)),
+        side: placeBelow ? "above" : "below",
+        spotlight: {
+          top: Math.max(8, bounds.top - 8),
+          left: Math.max(8, bounds.left - 8),
+          width: Math.min(bounds.width + 16, window.innerWidth - Math.max(8, bounds.left - 8)),
+          height: Math.min(bounds.height + 16, window.innerHeight - Math.max(8, bounds.top - 8)),
+        },
+      });
+    }
+
+    function scheduleMeasure() {
+      window.cancelAnimationFrame(frame);
+      frame = window.requestAnimationFrame(measure);
+    }
+
+    const candidates = Array.from(document.querySelectorAll<HTMLElement>(`[data-tour="${step.target}"]`));
+    const target = candidates.find((candidate) => candidate.getBoundingClientRect().width > 0);
+    target?.scrollIntoView({ behavior: "smooth", block: "center", inline: "nearest" });
+    scheduleMeasure();
+    timer = window.setTimeout(scheduleMeasure, 300);
+    window.addEventListener("resize", scheduleMeasure);
+    window.addEventListener("scroll", scheduleMeasure, true);
+
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.clearTimeout(timer);
+      window.removeEventListener("resize", scheduleMeasure);
+      window.removeEventListener("scroll", scheduleMeasure, true);
+    };
+  }, [step.target]);
+
+  useEffect(() => {
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") onSkip();
+    }
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [onSkip]);
+
+  return <>
+    <div className="feature-tour-backdrop" aria-hidden="true" />
+    {position?.spotlight && <div
+      className="feature-tour-spotlight"
+      aria-hidden="true"
+      style={{
+        top: position.spotlight.top,
+        left: position.spotlight.left,
+        width: position.spotlight.width,
+        height: position.spotlight.height,
+      }}
+    />}
+    <section
+      ref={cardRef}
+      className={`feature-tour-card${position ? " positioned" : ""}`}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="feature-tour-title"
+      aria-describedby="feature-tour-description"
+      data-arrow={position?.side ?? "above"}
+      style={position ? {
+        top: position.top,
+        left: position.left,
+        "--tour-arrow-left": `${position.arrowLeft}px`,
+      } as React.CSSProperties : undefined}
+    >
+      <div className="feature-tour-topline">
+        <span className="feature-tour-icon"><Sparkles size={16} /></span>
+        <span>QUICK TOUR · {stepIndex + 1} OF {featureTourSteps.length}</span>
+        <button className="feature-tour-close" type="button" aria-label="Skip guide" onClick={onSkip}><X size={17} /></button>
+      </div>
+      <div className="feature-tour-progress" aria-hidden="true">
+        {featureTourSteps.map((tourStep, index) => <span className={index <= stepIndex ? "active" : ""} key={tourStep.target} />)}
+      </div>
+      <h2 id="feature-tour-title">{step.title}</h2>
+      <p id="feature-tour-description">{step.description}</p>
+      <div className="feature-tour-actions">
+        <button className="feature-tour-skip" type="button" onClick={onSkip}>Skip guide</button>
+        <button className="button button-dark" type="button" onClick={onNext}>
+          {stepIndex === featureTourSteps.length - 1 ? "Done" : "Next"} <ArrowRight size={15} />
+        </button>
+      </div>
+    </section>
+  </>;
 }
 
 function avatarInitial(email: string) {
