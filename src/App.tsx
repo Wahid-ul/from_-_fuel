@@ -1657,7 +1657,7 @@ function MealModal({
       setError(saveError instanceof Error ? saveError.message : "Could not save your meal.");
     } finally { setSaving(false); }
   }
-  return <Modal title="Log a meal" onClose={close}>
+  return <Modal title="Log a meal" onClose={close} className="meal-modal">
     <p className="modal-intro">Add nutrition manually or upload a photo to estimate its macros.</p>
     <form onSubmit={submit}>
       <div className="meal-photo-tool">

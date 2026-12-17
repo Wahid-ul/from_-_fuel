@@ -566,6 +566,37 @@ button:disabled { opacity: .6; cursor: not-allowed; }
   .modal-backdrop { padding: 12px; }
   .modal-card { min-width: 0; padding: 16px; }
   .modal-actions { flex-wrap: wrap; }
+  .meal-modal {
+    width: 100%;
+    max-width: calc(100vw - 24px);
+    max-height: calc(100vh - 24px);
+    max-height: calc(100dvh - 24px);
+    padding: 14px;
+  }
+  .meal-modal > form { width: 100%; min-width: 0; }
+  .meal-modal .meal-photo-tool {
+    width: 100%;
+    min-width: 0;
+    display: grid;
+    grid-template-columns: minmax(0,1fr);
+    gap: 8px;
+    padding: 9px;
+  }
+  .meal-modal .meal-photo-copy,.meal-modal .meal-photo-copy > span:last-child { min-width: 0; }
+  .meal-modal .meal-photo-copy > span:last-child,.meal-modal .meal-photo-tool strong,.meal-modal .meal-photo-tool small {
+    overflow-wrap: anywhere;
+  }
+  .meal-modal .meal-photo-button {
+    width: 100%;
+    min-height: 36px;
+    margin: 0;
+    justify-content: center;
+    white-space: normal;
+  }
+  .meal-modal .meal-photo-preview { grid-column: 1; }
+  .meal-modal .form-macro-grid { gap: 6px; }
+  .meal-modal .modal-actions { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .meal-modal .modal-actions .button { min-width: 0; padding: 0 6px; white-space: normal; }
   .feature-tour-card { padding: 16px; }
   .feature-tour-card > p { font-size: 10px; }
   .lifestyle-screen { align-items: flex-start; padding: 76px 15px 25px; }
