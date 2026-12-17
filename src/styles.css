@@ -114,7 +114,6 @@ button:disabled { opacity: .6; cursor: not-allowed; }
 .status-dot { width: 6px; height: 6px; border-radius: 50%; background: #81a876; box-shadow: 0 0 0 3px #edf3eb; }
 .icon-button { position: relative; width: 30px; height: 30px; padding: 0; display: inline-grid; place-items: center; border: 0; border-radius: 7px; color: #7c857d; background: transparent; }
 .icon-button:hover { background: #f2f4f0; }
-.notification-button i { position: absolute; top: 5px; right: 5px; width: 5px; height: 5px; border-radius: 50%; background: #d69a70; border: 1px solid #fff; }
 .top-avatar { position: relative; width: 29px; height: 29px; border: 0; font-size: 10px; }
 .avatar-online { position: absolute; right: -1px; bottom: -1px; width: 9px; height: 9px; border: 2px solid #fff; border-radius: 50%; background: #79a66d; }
 .mobile-workspace-nav { display: none; }
@@ -731,4 +730,131 @@ button:disabled { opacity: .6; cursor: not-allowed; }
   .training-body { padding: 14px; }
   .training-cover-label strong { font-size: 20px; }
   .workout-details,.training-stat-row { flex-wrap: wrap; }
+}
+
+.notification-button.has-unread { color: #5e8258; }
+.notification-count { position: absolute; top: -4px; right: -7px; min-width: 15px; height: 15px; padding: 0 3px; display: grid; place-items: center; border: 1px solid #fff; border-radius: 9px; color: #fff; background: #d18463; font-size: 8px; font-weight: 700; }
+.portal-page { display: grid; gap: 18px; min-width: 0; }
+.portal-page > .page-heading { margin-bottom: 0; }
+.portal-security-badge,.unread-summary { display: inline-flex; align-items: center; gap: 6px; flex: 0 0 auto; padding: 8px 10px; border: 1px solid #e3ebdc; border-radius: 8px; color: #5d7957; background: #f5f8f2; font-size: 9px; font-weight: 700; }
+.portal-retention { margin: -5px 0 0; }
+.portal-section { display: grid; gap: 12px; min-width: 0; }
+.portal-section > .section-heading { align-items: center; }
+.portal-settings-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 15px; }
+.portal-settings-card { min-width: 0; padding: 18px; }
+.portal-settings-card h2 { margin: 4px 0 8px; color: #354139; font: 700 15px "Manrope",sans-serif; }
+.portal-settings-card > p,.portal-application-form > p { margin: 0 0 13px; color: #89928b; font-size: 10px; line-height: 1.6; }
+.portal-application-form,.portal-share-form { display: grid; gap: 11px; margin-top: 13px; }
+.portal-application-form textarea,.portal-share-form textarea,.client-review-panel textarea,.auth-form textarea,.client-goals-form textarea { width: 100%; padding: 9px 10px; border: 1px solid #e5e9e3; border-radius: 7px; outline: none; color: #39443b; background: #fff; font: inherit; font-size: 11px; resize: vertical; }
+.portal-application-form textarea:focus,.client-review-panel textarea:focus,.auth-form textarea:focus { border-color: #9bb092; box-shadow: 0 0 0 3px #eef4ea; }
+.portal-share-actions,.client-review-actions,.application-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.portal-share-actions .button,.application-actions .button,.client-review-actions .button { min-height: 33px; }
+.portal-settings-card .retention-hint { margin-top: 13px; }
+.portal-muted { color: #909a91; font-size: 10px; line-height: 1.5; }
+.application-status { display: grid; gap: 4px; padding: 10px 11px; margin-top: 12px; border: 1px solid #e8ece6; border-radius: 8px; background: #f8f9f6; }
+.application-status strong { color: #596c57; font-size: 10px; }
+.application-status span { color: #8a938b; font-size: 9px; line-height: 1.5; }
+.application-status.status-pending { border-color: #efe5d7; background: #fbf8f1; }
+.application-status.status-approved { border-color: #dfe9dc; background: #f2f7ef; }
+.application-status.status-rejected { border-color: #f0dfda; background: #fbf5f3; }
+.sharing-active { display: flex; align-items: center; gap: 6px; margin-top: 11px; color: #5b7c55; font-size: 9px; line-height: 1.5; }
+.sharing-active svg { flex: 0 0 auto; }
+.portal-empty { min-height: 105px; padding: 20px; display: grid; justify-items: center; align-content: center; gap: 7px; color: #929b93; text-align: center; }
+.portal-empty > svg { color: #7e9a75; }
+.portal-empty strong { color: #58675a; font-size: 11px; }
+.portal-empty span { max-width: 390px; font-size: 9px; line-height: 1.5; }
+.notification-list,.application-list { display: grid; gap: 10px; min-width: 0; }
+.notification-card { min-width: 0; padding: 14px; display: flex; align-items: flex-start; gap: 11px; }
+.notification-card.is-unread { border-color: #dfe9dc; background: #fcfdfb; }
+.notification-card-icon { width: 30px; height: 30px; display: grid; place-items: center; flex: 0 0 auto; border-radius: 8px; color: #63875c; background: #eff5eb; }
+.notification-card-copy { min-width: 0; flex: 1; }
+.notification-card-title { display: flex; align-items: center; gap: 7px; }
+.notification-card-title strong { color: #354139; font-size: 11px; }
+.notification-card-title span { padding: 2px 5px; border-radius: 4px; color: #6a895f; background: #edf4e9; font-size: 7px; font-weight: 700; letter-spacing: .4px; }
+.notification-card-copy p { margin: 5px 0 7px; color: #6f7a71; font-size: 10px; line-height: 1.55; overflow-wrap: anywhere; }
+.notification-card-copy small { color: #9aa39b; font-size: 8px; }
+.notification-card > .button { min-height: 29px; padding: 0 8px; font-size: 8px; }
+.application-card { min-width: 0; padding: 15px; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.application-card-copy { min-width: 0; }
+.application-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.application-title strong { color: #364139; font-size: 11px; }
+.application-title span,.application-card-copy small { color: #929a93; font-size: 9px; overflow-wrap: anywhere; }
+.application-card-copy p { margin: 8px 0 6px; color: #707b72; font-size: 10px; line-height: 1.5; overflow-wrap: anywhere; }
+.application-actions { flex: 0 0 auto; }
+.shared-client-card { min-width: 0; padding: 17px; }
+.shared-client-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.shared-client-heading h3 { margin: 4px 0 2px; color: #354139; font: 700 15px "Manrope",sans-serif; overflow-wrap: anywhere; }
+.shared-client-heading > div > span { color: #9aa39b; font-size: 9px; }
+.shared-client-heading > .button { min-height: 31px; padding: 0 9px; font-size: 9px; }
+.client-health-details { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: 8px; padding: 12px 0; margin-top: 11px; border-top: 1px solid #eff1ee; border-bottom: 1px solid #eff1ee; }
+.client-health-details span { min-width: 0; display: grid; gap: 4px; color: #9aa39b; font-size: 8px; }
+.client-health-details strong { color: #59665a; font-size: 9px; font-weight: 600; overflow-wrap: anywhere; }
+.client-goals-form { padding: 12px; margin-top: 12px; display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 9px; border: 1px solid #e8ece6; border-radius: 8px; background: #fafbf9; }
+.client-goals-form .form-label { min-width: 0; font-size: 8px; }
+.client-goals-form .form-label input { height: 33px; padding: 0 7px; font-size: 10px; }
+.client-goals-form .button { grid-column: 1 / -1; justify-self: start; }
+.client-target-summary { padding: 10px 0 9px; color: #818c82; font-size: 9px; line-height: 1.45; }
+.client-days { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; }
+.client-day { min-width: 0; padding: 9px; display: grid; gap: 6px; border: 1px solid #e9ece7; border-radius: 8px; color: #8a948a; background: #fff; text-align: left; }
+.client-day.selected { border-color: #9bb092; background: #f7faf4; box-shadow: 0 0 0 2px #edf3e9; }
+.client-day > span:not(.client-day-date):not(.client-day-status) { display: flex; justify-content: space-between; align-items: baseline; gap: 3px; font-size: 8px; }
+.client-day > span strong { color: #59665a; font-size: 9px; text-align: right; }
+.client-day-date { color: #566a55; font-size: 9px; font-weight: 700; }
+.client-day-status { padding-top: 5px; border-top: 1px solid #edf0ec; color: #a07a54; font-size: 8px; font-weight: 700; }
+.client-day-status.meets,.client-day-status.approved { color: #62865b; }
+.client-review-panel { display: grid; gap: 10px; padding: 12px; margin-top: 12px; border: 1px solid #e9ece7; border-radius: 8px; background: #fafbf9; }
+.client-review-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.client-review-heading > div { display: grid; gap: 4px; }
+.client-review-heading strong { color: #566458; font-size: 10px; }
+.client-review-heading span { color: #929a93; font-size: 8px; line-height: 1.45; }
+.review-status { flex: 0 0 auto; padding: 4px 6px; border-radius: 5px; color: #92724f; background: #f6f0e7; font-size: 8px !important; font-weight: 700; }
+.review-status.approved { color: #62865b; background: #eef5eb; }
+.client-review-panel .form-label { font-size: 9px; }
+.previous-review-remark { display: grid; gap: 4px; padding: 8px; border-radius: 6px; background: #f1f3ef; }
+.previous-review-remark strong { color: #6b776c; font-size: 8px; }
+.previous-review-remark span { color: #788279; font-size: 9px; line-height: 1.5; overflow-wrap: anywhere; }
+.review-threshold-note { color: #a27b56; font-size: 8px; line-height: 1.45; }
+.auth-account-type { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 4px; padding: 4px; border: 1px solid #e8ece6; border-radius: 8px; background: #f8f9f6; }
+.auth-account-type button { min-height: 33px; padding: 5px; border: 0; border-radius: 6px; color: #7d887f; background: transparent; font-size: 9px; font-weight: 600; }
+.auth-account-type button.selected { color: #4f704b; background: #fff; box-shadow: 0 1px 4px rgba(37,49,38,.08); }
+.auth-form .form-label textarea { min-height: 72px; }
+.auth-admin-link { display: flex; justify-content: center; gap: 4px; padding-top: 12px; color: #8d978e; font-size: 9px; }
+.auth-admin-link a { color: #5e8058; font-weight: 700; text-decoration: none; }
+.auth-admin-link a:hover { text-decoration: underline; }
+.admin-route-screen { min-height: 100vh; background: #f5f6f2; }
+.admin-route-header { min-height: 68px; padding: 0 clamp(14px,4vw,48px); display: flex; align-items: center; justify-content: space-between; gap: 12px; border-bottom: 1px solid #e9ece7; background: rgba(255,255,255,.92); }
+.admin-route-actions { display: flex; align-items: center; gap: 8px; }
+.admin-route-content { width: min(1400px,100%); margin: 0 auto; padding: 28px clamp(14px,4vw,48px) 40px; }
+.admin-application-status { width: min(100%,520px); padding: 25px; margin: 45px auto; }
+.admin-application-status h1 { margin: 4px 0 8px; color: #354139; font: 700 21px "Manrope",sans-serif; }
+.admin-application-status p { margin: 0 0 17px; color: #89928b; font-size: 11px; line-height: 1.65; }
+.admin-application-card { margin: 40px auto; }
+@media (max-width: 700px) {
+  .portal-page { gap: 14px; }
+  .portal-settings-grid { grid-template-columns: minmax(0,1fr); gap: 11px; }
+  .portal-settings-card,.shared-client-card { padding: 14px; }
+  .portal-page > .page-heading { align-items: flex-start; }
+  .portal-security-badge { font-size: 8px; }
+  .application-card { align-items: flex-start; flex-direction: column; }
+  .application-actions { width: 100%; }
+  .application-actions .button { flex: 1; }
+  .client-health-details { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .client-goals-form { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .client-goals-form .button { grid-column: 1 / -1; }
+  .admin-route-content { padding-top: 19px; }
+  .admin-route-actions { gap: 5px; }
+  .admin-route-actions .button { min-height: 31px; padding: 0 8px; font-size: 8px; }
+  .admin-application-status { padding: 19px; margin: 28px auto; }
+  .admin-application-card { margin: 20px auto; }
+}
+@media (max-width: 390px) {
+  .portal-page > .page-heading { flex-direction: column; }
+  .notification-card { padding: 11px; gap: 8px; }
+  .notification-card > .button { padding: 0 6px; }
+  .client-days { gap: 5px; }
+  .client-day { padding: 7px 5px; gap: 5px; }
+  .client-day-date,.client-day > span strong { font-size: 8px; }
+  .client-day > span:not(.client-day-date):not(.client-day-status) { font-size: 7px; }
+  .client-day-status { font-size: 7px; }
+  .client-review-actions .button { flex: 1; padding: 0 7px; }
 }

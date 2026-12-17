@@ -30,12 +30,68 @@ For an existing project, also run [`supabase/migrations/20261208_strength_workou
 
 For an existing project, run [`supabase/migrations/20261209_profile_health_weight_checkins.sql`](./supabase/migrations/20261209_profile_health_weight_checkins.sql) to add health profile fields and a user-protected weight check-in table. It also extends the existing three-day cleanup job and adds the atomic weight check-in function. Profile details remain saved until edited; dated weight check-ins expire after three days.
 
+### Dietitian admin portal
+
+After the base schema and the earlier profile/weight migration are installed, run [`supabase/migrations/20261210_dietitian_portal.sql`](./supabase/migrations/20261210_dietitian_portal.sql) in the Supabase SQL Editor. Run it for new projects as well as existing projects. The migration adds protected owner/dietitian roles, applications, user-controlled sharing assignments, constrained target/review functions, and user notifications. It also extends the existing cleanup function so reviews and notifications expire after three days.
+
+Then run [`supabase/migrations/20261217_dietitian_owner_decisions.sql`](./supabase/migrations/20261217_dietitian_owner_decisions.sql). It adds the owner approve/decline function used by the admin workspace and ensures dietitian access is activated only after both owner approval and email confirmation — confirming an email alone never grants access.
+
+If you already ran an earlier copy of this migration and `/admin` reports `permission denied for table app_roles`, run these grants in the SQL Editor:
+
+```sql
+revoke all on table
+  public.app_roles,
+  public.dietitian_applications,
+  public.dietitian_directory,
+  public.dietitian_assignments,
+  public.dietitian_reviews,
+  public.user_notifications
+from anon;
+
+grant select on table
+  public.app_roles,
+  public.dietitian_applications,
+  public.dietitian_directory,
+  public.dietitian_reviews,
+  public.user_notifications
+to authenticated;
+grant select, insert, update, delete on table public.dietitian_assignments to authenticated;
+```
+
+To bootstrap the first owner, first create and confirm that person's regular account, replace `owner@example.com` below with its exact email, then run this once in the SQL Editor:
+
+```sql
+do $$
+declare
+  owner_user_id uuid;
+begin
+  select id into owner_user_id
+  from auth.users
+  where lower(email) = lower('owner@example.com');
+
+  if owner_user_id is null then
+    raise exception 'Create the owner account before running this bootstrap query.';
+  end if;
+
+  insert into public.app_roles (user_id, role)
+  values (owner_user_id, 'owner')
+  on conflict (user_id, role) do nothing;
+end;
+$$;
+```
+
+Reload the app or sign in again after bootstrapping so the new owner role is loaded.
+
+Dietitian registration and sign-in are separate from regular user authentication at `/admin` (for example, `http://localhost:5173/admin` during local development). A signed-in user can also apply there. An application only creates a pending request; it does not grant elevated access. An owner reviews the supplied professional details and approves or declines applications in the Dietitian admin workspace. Approved dietitians see only users who explicitly select them from Profile & progress, and users can revoke that access at any time. Dietitians can change assigned users' nutrition goals through a server-validated function; each update notifies the user.
+
+Daily approvals are checked server-side: net calories (food calories minus logged activity calories), protein, carbs, and fat must each be within ±10% of the assigned target. A dietitian can still send feedback for days outside that range, but cannot approve them. Users see decisions and remarks on the separate Notifications page. Daily reviews and notifications are automatically removed after three days.
+
 The Training-mode **Track today's workout** form records each exercise, sets, reps, lifted weight, and time. It requests an AI estimate before saving the workout; saving adds the estimated activity calories to the calorie balance. Workout details expire with activity logs after three days. Optional body weight is used only for the estimate and is not stored.
 
 The fueling card opens the regular meal logger, so logged foods update calories and macros eaten and reduce their remaining targets. Logged workout/everyday activity offsets the remaining calorie target only; macro progress remains based on food. Activity-calorie estimates are approximate.
 
 ## Privacy and fitness notes
 
-With Supabase configured, account data is protected by user-scoped RLS policies. Uploaded images and their meal records are removed by a scheduled database job within roughly 15 minutes after reaching the three-day retention limit. Demo-mode data stays in browser local storage and is pruned by the app after three days; clearing site data removes it immediately.
+With Supabase configured, account data is protected by user-scoped RLS policies. Dietitian access to profiles and progress logs additionally requires an active user-selected assignment; role grants are never based on user-editable metadata. Uploaded images and their meal records are removed by a scheduled database job within roughly 15 minutes after reaching the three-day retention limit. Demo-mode data stays in browser local storage and is pruned by the app after three days; clearing site data removes it immediately.
 
 Exercise suggestions are general wellness guidance, not a medical plan or a way to compensate for food intake. Adjust for your fitness level and consult a qualified professional if needed.

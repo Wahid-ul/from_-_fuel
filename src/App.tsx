@@ -2,8 +2,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { ChangeEvent, FormEvent, ReactNode } from "react";
 import {
   Activity as ActivityIcon, ArrowRight, ArrowUpRight, Bell, Bike, BedDouble,
-  Camera, Check, CircleHelp, Clock3, Dumbbell, Flame, Footprints, Heart, Home, Leaf, LogOut, Plus,
-  Menu, Salad, Settings2, Sparkles, Upload, UserRound, X,
+  Camera, Check, CheckCircle2, CircleHelp, Clock3, Dumbbell, FileText, Flame, Footprints, Heart, Home, Leaf, LogOut, Plus,
+  Menu, Salad, Settings2, ShieldCheck, Sparkles, Upload, UserRound, Users, X,
 } from "lucide-react";
 import { supabase } from "./lib/supabase";
 
@@ -43,7 +43,45 @@ type WorkoutDetails = { exercises: WorkoutExercise[] };
 type WorkoutEstimate = { caloriesBurned: number; note: string };
 type MealEstimate = Pick<Meal, "name" | "calories" | "protein" | "carbs" | "fat">;
 type AnalyzedMealPhoto = MealEstimate & { photoPath: string };
-type Tab = "overview" | "nutrition" | "training" | "profile";
+type Tab = "overview" | "nutrition" | "training" | "profile" | "notifications" | "dietitian";
+type PortalRole = "owner" | "dietitian";
+type DietitianApplication = {
+  application_status: "pending" | "approved" | "rejected";
+  full_name: string;
+  credential: string;
+  submitted_at: string;
+};
+type DietitianOption = { user_id: string; display_name: string };
+type DietitianReview = {
+  review_date: string;
+  status: "approved" | "needs_attention";
+  goals_met: boolean;
+  remark: string | null;
+};
+type SharedClient = {
+  userId: string;
+  username: string;
+  profile: HealthProfile;
+  goals: Goals;
+  progressDays: ProgressDay[];
+  reviews: DietitianReview[];
+};
+type DietitianApplicationRow = {
+  user_id: string;
+  email: string;
+  full_name: string;
+  credential: string;
+  submitted_at: string;
+};
+type UserNotification = {
+  id: string;
+  notification_type: "goal_update" | "dietitian_review" | "dietitian_application";
+  title: string;
+  body: string;
+  created_at: string;
+  expires_at: string;
+  read_at: string | null;
+};
 type HealthProfile = {
   fullName: string;
   dateOfBirth: string;
@@ -197,6 +235,7 @@ async function functionErrorMessage(error: unknown, fallback = "Could not analyz
 
 function App() {
   const [tab, setTab] = useState<Tab>("overview");
+  const isAdminRoute = window.location.pathname.replace(/\/+$/, "") === "/admin";
   const [meals, setMeals] = useState<Meal[]>(() => readStored("formfuel-meals", sampleMeals).filter((meal) => meal.expiresAt > Date.now()));
   const [activities, setActivities] = useState<ActivityLog[]>([]);
   const [goals, setGoals] = useState<Goals>(() => readStored("formfuel-goals", initialGoals));
@@ -218,6 +257,20 @@ function App() {
   const [progressLoading, setProgressLoading] = useState(false);
   const [progressError, setProgressError] = useState("");
   const [toast, setToast] = useState("");
+  const [portalRoles, setPortalRoles] = useState<PortalRole[]>([]);
+  const [dietitianApplication, setDietitianApplication] = useState<DietitianApplication | null>(null);
+  const [dietitianDirectory, setDietitianDirectory] = useState<DietitianOption[]>([]);
+  const [sharedDietitianId, setSharedDietitianId] = useState<string | null>(null);
+  const [portalError, setPortalError] = useState("");
+  const [portalLoading, setPortalLoading] = useState(false);
+  const [portalRefreshToken, setPortalRefreshToken] = useState(0);
+  const [notifications, setNotifications] = useState<UserNotification[]>([]);
+  const [notificationsLoading, setNotificationsLoading] = useState(false);
+  const [notificationsError, setNotificationsError] = useState("");
+  const [dietitianClients, setDietitianClients] = useState<SharedClient[]>([]);
+  const [dietitianApplications, setDietitianApplications] = useState<DietitianApplicationRow[]>([]);
+  const [adminLoading, setAdminLoading] = useState(false);
+  const [adminError, setAdminError] = useState("");
   const [busy, setBusy] = useState(false);
   const [workoutDone, setWorkoutDone] = useState(false);
   const [tourStep, setTourStep] = useState<number | null>(null);
@@ -238,6 +291,7 @@ function App() {
   }), { calories: 0, minutes: 0 }), [activities]);
   const netCalories = totals.calories - activityTotals.calories;
   const caloriesRemaining = goals.calories - netCalories;
+  const unreadNotificationCount = notifications.filter((notification) => !notification.read_at).length;
 
   const coachMessage = netCalories >= goals.calories
     ? "You've reached your net calorie target. Keep your planned movement comfortable—exercise doesn't need to compensate for food."
@@ -414,6 +468,185 @@ function App() {
       });
     return () => { active = false; };
   }, [session]);
+  useEffect(() => {
+    if (!session || !supabase) {
+      setPortalRoles([]);
+      setDietitianApplication(null);
+      setDietitianDirectory([]);
+      setSharedDietitianId(null);
+      setNotifications([]);
+      setPortalError("");
+      setPortalLoading(false);
+      return;
+    }
+
+    let active = true;
+    setPortalLoading(true);
+    setPortalError("");
+    async function loadPortalAccess() {
+      const now = new Date().toISOString();
+      const [roleResult, applicationResult, assignmentResult, directoryResult, notificationResult] = await Promise.all([
+        supabase!.from("app_roles").select("role").eq("user_id", session!.userId),
+        supabase!.from("dietitian_applications").select("application_status,full_name,credential,submitted_at")
+          .eq("user_id", session!.userId).maybeSingle(),
+        supabase!.from("dietitian_assignments").select("dietitian_id").eq("user_id", session!.userId).maybeSingle(),
+        supabase!.from("dietitian_directory").select("user_id,display_name").eq("is_active", true).order("display_name"),
+        supabase!.from("user_notifications").select("id,notification_type,title,body,created_at,expires_at,read_at")
+          .gt("expires_at", now).order("created_at", { ascending: false }),
+      ]);
+      const failure = roleResult.error || applicationResult.error || assignmentResult.error || directoryResult.error || notificationResult.error;
+      if (failure) throw new Error(failure.message);
+      if (!active) return;
+      setPortalRoles((roleResult.data ?? []).flatMap((row) =>
+        row.role === "owner" || row.role === "dietitian" ? [row.role] : [],
+      ));
+      setDietitianApplication(applicationResult.data ?? null);
+      setSharedDietitianId(assignmentResult.data?.dietitian_id ?? null);
+      setDietitianDirectory(directoryResult.data ?? []);
+      setNotifications(notificationResult.data ?? []);
+    }
+    void loadPortalAccess()
+      .catch((error: unknown) => {
+        if (active) setPortalError(error instanceof Error ? error.message : "Could not load dietitian portal access.");
+      })
+      .finally(() => {
+        if (active) setPortalLoading(false);
+      });
+    return () => { active = false; };
+  }, [session?.userId, portalRefreshToken]);
+
+  useEffect(() => {
+    if (tab !== "notifications" || !session || !supabase) return;
+    let active = true;
+    setNotificationsLoading(true);
+    setNotificationsError("");
+    async function loadNotifications() {
+      const { data, error } = await supabase!.from("user_notifications")
+        .select("id,notification_type,title,body,created_at,expires_at,read_at")
+        .gt("expires_at", new Date().toISOString())
+        .order("created_at", { ascending: false });
+      if (error) throw new Error(error.message);
+      if (active) setNotifications(data ?? []);
+    }
+    void loadNotifications()
+      .catch((error: unknown) => {
+        if (active) setNotificationsError(error instanceof Error ? error.message : "Could not load notifications.");
+      })
+      .finally(() => {
+        if (active) setNotificationsLoading(false);
+      });
+    return () => { active = false; };
+  }, [tab, session?.userId, portalRefreshToken]);
+
+  useEffect(() => {
+    if ((!isAdminRoute && tab !== "dietitian") || !session || !supabase) return;
+    if (!portalRoles.includes("owner") && !portalRoles.includes("dietitian")) return;
+    let active = true;
+    setAdminLoading(true);
+    setAdminError("");
+
+    async function loadDietitianWorkspace() {
+      let applications: DietitianApplicationRow[] = [];
+      let clients: SharedClient[] = [];
+      if (portalRoles.includes("owner")) {
+        const result = await supabase!.from("dietitian_applications")
+          .select("user_id,email,full_name,credential,submitted_at")
+          .eq("application_status", "pending")
+          .order("submitted_at", { ascending: true });
+        if (result.error) throw new Error(result.error.message);
+        applications = result.data ?? [];
+      }
+
+      if (portalRoles.includes("dietitian")) {
+        const assignmentResult = await supabase!.from("dietitian_assignments")
+          .select("user_id").eq("dietitian_id", session!.userId);
+        if (assignmentResult.error) throw new Error(assignmentResult.error.message);
+        const userIds = (assignmentResult.data ?? []).map((assignment) => assignment.user_id);
+        if (userIds.length) {
+          const dates = recentDateKeys();
+          const rangeStart = new Date(`${dates[0]}T00:00:00`);
+          const now = new Date().toISOString();
+          const [profileResult, mealResult, activityResult, weightResult, reviewResult] = await Promise.all([
+            supabase!.from("profiles")
+              .select("id,username,full_name,date_of_birth,height_cm,weight_kg,activity_level,fitness_goal,calories,protein,carbs,fat")
+              .in("id", userIds),
+            supabase!.from("meal_logs").select("user_id,created_at,calories,protein,carbs,fat")
+              .in("user_id", userIds).gte("created_at", rangeStart.toISOString()).gt("expires_at", now),
+            supabase!.from("activity_logs").select("user_id,created_at,calories_burned")
+              .in("user_id", userIds).gte("created_at", rangeStart.toISOString()).gt("expires_at", now),
+            supabase!.from("weight_checkins").select("user_id,checkin_date,weight_kg")
+              .in("user_id", userIds).gte("checkin_date", dates[0]).gt("expires_at", now),
+            supabase!.from("dietitian_reviews").select("user_id,review_date,status,goals_met,remark")
+              .in("user_id", userIds).gte("review_date", dates[0]).gt("expires_at", now),
+          ]);
+          const failure = profileResult.error || mealResult.error || activityResult.error || weightResult.error || reviewResult.error;
+          if (failure) throw new Error(failure.message);
+          const progress = new Map(userIds.map((id) => [id, new Map(dates.map((date) => [date, emptyProgressDay(date)]))]));
+          for (const meal of mealResult.data ?? []) {
+            const day = progress.get(meal.user_id)?.get(dateKey(new Date(meal.created_at)));
+            if (!day) continue;
+            day.calories += meal.calories;
+            day.protein += Number(meal.protein);
+            day.carbs += Number(meal.carbs);
+            day.fat += Number(meal.fat);
+          }
+          for (const activity of activityResult.data ?? []) {
+            const day = progress.get(activity.user_id)?.get(dateKey(new Date(activity.created_at)));
+            if (day) day.activityCalories += activity.calories_burned;
+          }
+          for (const checkin of weightResult.data ?? []) {
+            const day = progress.get(checkin.user_id)?.get(checkin.checkin_date);
+            if (day) day.weightKg = Number(checkin.weight_kg);
+          }
+          const reviews = new Map<string, DietitianReview[]>();
+          for (const review of reviewResult.data ?? []) {
+            const items = reviews.get(review.user_id) ?? [];
+            items.push({
+              review_date: review.review_date,
+              status: review.status,
+              goals_met: review.goals_met,
+              remark: review.remark,
+            });
+            reviews.set(review.user_id, items);
+          }
+          clients = (profileResult.data ?? []).map((profile) => ({
+            userId: profile.id,
+            username: profile.username || profile.full_name || "Member",
+            profile: {
+              fullName: profile.full_name ?? "",
+              dateOfBirth: profile.date_of_birth ?? "",
+              heightCm: profile.height_cm === null ? null : Number(profile.height_cm),
+              weightKg: profile.weight_kg === null ? null : Number(profile.weight_kg),
+              activityLevel: profile.activity_level ?? "",
+              fitnessGoal: profile.fitness_goal ?? "",
+            },
+            goals: {
+              calories: profile.calories,
+              protein: profile.protein,
+              carbs: profile.carbs,
+              fat: profile.fat,
+            },
+            progressDays: dates.map((date) => progress.get(profile.id)?.get(date) ?? emptyProgressDay(date)),
+            reviews: reviews.get(profile.id) ?? [],
+          }));
+        }
+      }
+      if (active) {
+        setDietitianApplications(applications);
+        setDietitianClients(clients);
+      }
+    }
+
+    void loadDietitianWorkspace()
+      .catch((error: unknown) => {
+        if (active) setAdminError(error instanceof Error ? error.message : "Could not load the dietitian workspace.");
+      })
+      .finally(() => {
+        if (active) setAdminLoading(false);
+      });
+    return () => { active = false; };
+  }, [tab, isAdminRoute, session?.userId, portalRoles, portalRefreshToken]);
+
   useEffect(() => {
     if (tab !== "profile" || !session || !supabase) return;
     let active = true;
@@ -687,6 +920,116 @@ function App() {
     return true;
   }
 
+  async function requestDietitianAccess(fullName: string, credential: string): Promise<boolean> {
+    if (!supabase || !session) return false;
+    const { error } = await supabase.rpc("request_dietitian_access", {
+      p_full_name: fullName.trim(),
+      p_credential: credential.trim(),
+    });
+    if (error) {
+      setToast(`Could not submit the dietitian application: ${error.message}`);
+      return false;
+    }
+    setPortalRefreshToken((value) => value + 1);
+    setToast("Application submitted. Confirm your email to activate dietitian access.");
+    return true;
+  }
+
+  async function shareWithDietitian(dietitianId: string): Promise<boolean> {
+    if (!supabase || !session) return false;
+    const { error } = await supabase.from("dietitian_assignments").upsert(
+      { user_id: session.userId, dietitian_id: dietitianId },
+      { onConflict: "user_id" },
+    );
+    if (error) {
+      setToast(`Could not share progress with this dietitian: ${error.message}`);
+      return false;
+    }
+    setSharedDietitianId(dietitianId);
+    setPortalRefreshToken((value) => value + 1);
+    setToast("Your progress is now shared with the selected dietitian.");
+    return true;
+  }
+
+  async function revokeDietitianSharing(): Promise<boolean> {
+    if (!supabase || !session) return false;
+    const { error } = await supabase.from("dietitian_assignments").delete().eq("user_id", session.userId);
+    if (error) {
+      setToast(`Could not revoke progress sharing: ${error.message}`);
+      return false;
+    }
+    setSharedDietitianId(null);
+    setPortalRefreshToken((value) => value + 1);
+    setToast("Progress sharing has been revoked.");
+    return true;
+  }
+
+  async function saveClientGoals(userId: string, newGoals: Goals): Promise<boolean> {
+    if (!supabase) return false;
+    const { error } = await supabase.rpc("set_shared_nutrition_goals", {
+      p_user_id: userId,
+      p_calories: newGoals.calories,
+      p_protein: newGoals.protein,
+      p_carbs: newGoals.carbs,
+      p_fat: newGoals.fat,
+    });
+    if (error) {
+      setToast(`Could not update nutrition goals: ${error.message}`);
+      return false;
+    }
+    setPortalRefreshToken((value) => value + 1);
+    setToast("Nutrition goals updated and user notified.");
+    return true;
+  }
+
+  async function submitDietitianReview(userId: string, reviewDate: string, approve: boolean, remark: string): Promise<boolean> {
+    if (!supabase) return false;
+    const { error } = await supabase.rpc("submit_dietitian_review", {
+      p_user_id: userId,
+      p_review_date: reviewDate,
+      p_approve: approve,
+      p_remark: remark.trim() || null,
+      p_time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
+    });
+    if (error) {
+      setToast(`Could not submit this review: ${error.message}`);
+      return false;
+    }
+    setPortalRefreshToken((value) => value + 1);
+    setToast(approve ? "Day approved and user notified." : "Feedback sent to the user.");
+    return true;
+  }
+
+  async function decideDietitianApplication(userId: string, approve: boolean): Promise<boolean> {
+    if (!supabase) return false;
+    const { error } = await supabase.rpc("owner_decide_dietitian_application", {
+      p_user_id: userId,
+      p_approve: approve,
+    });
+    if (error) {
+      setToast(`Could not update the application: ${error.message}`);
+      return false;
+    }
+    setPortalRefreshToken((value) => value + 1);
+    setToast(approve ? "Application approved." : "Application declined.");
+    return true;
+  }
+
+  async function markNotificationRead(notificationId: string): Promise<boolean> {
+    if (!supabase) return false;
+    const { error } = await supabase.rpc("mark_user_notification_read", {
+      p_notification_id: notificationId,
+    });
+    if (error) {
+      setToast(`Could not mark notification as read: ${error.message}`);
+      return false;
+    }
+    setNotifications((items) => items.map((item) => item.id === notificationId
+      ? { ...item, read_at: item.read_at ?? new Date().toISOString() }
+      : item));
+    return true;
+  }
+
   async function addActivity(activity: Omit<ActivityLog, "id" | "time" | "expiresAt">) {
     const now = Date.now();
     const activityLog: ActivityLog = {
@@ -779,8 +1122,25 @@ function App() {
   }
 
   if (authLoading) return <AuthLoading />;
-  if (!session) return <AuthPage configured={Boolean(supabase)} />;
+  if (!session) return isAdminRoute ? <AdminAuthPage configured={Boolean(supabase)} /> : <AuthPage configured={Boolean(supabase)} />;
   if (profileLoading) return <AuthLoading message="Preparing your dashboard..." />;
+  if (isAdminRoute) return <AdminRoutePage
+    roles={portalRoles}
+    application={dietitianApplication}
+    applications={dietitianApplications}
+    clients={dietitianClients}
+    portalLoading={portalLoading}
+    portalError={portalError}
+    adminLoading={adminLoading}
+    adminError={adminError}
+    onRequestAccess={requestDietitianAccess}
+    onDecide={decideDietitianApplication}
+    onSaveGoals={saveClientGoals}
+    onReview={submitDietitianReview}
+    onSignOut={signOut}
+    toast={toast}
+    onDismissToast={() => setToast("")}
+  />;
   if (showLifestyleChooser) return <LifestyleChooser userName={userName} onContinue={startOnboarding} />;
 
   return (
@@ -793,6 +1153,8 @@ function App() {
           <NavButton active={tab === "nutrition"} onClick={() => setTab("nutrition")} icon={<Salad size={18} />} label="Nutrition" />
           <NavButton active={tab === "training"} onClick={() => setTab("training")} icon={experienceMode === "training" ? <Dumbbell size={18} /> : <Footprints size={18} />} label={experienceMode === "training" ? "Training plan" : "Everyday movement"} />
           <NavButton active={tab === "profile"} onClick={() => setTab("profile")} icon={<UserRound size={18} />} label="Profile & progress" />
+          <NavButton active={tab === "notifications"} onClick={() => setTab("notifications")} icon={<Bell size={18} />} label="Notifications" />
+          {(portalRoles.includes("owner") || portalRoles.includes("dietitian")) && <NavButton active={tab === "dietitian"} onClick={() => setTab("dietitian")} icon={<Users size={18} />} label="Dietitian admin" />}
         </nav>
         <div className="sidebar-spacer" />
         <div className="sidebar-coach">
@@ -833,12 +1195,14 @@ function App() {
               <NavButton active={tab === "nutrition"} onClick={() => { setTab("nutrition"); setMobileNavOpen(false); }} icon={<Salad size={17} />} label="Nutrition" />
               <NavButton active={tab === "training"} onClick={() => { setTab("training"); setMobileNavOpen(false); }} icon={experienceMode === "training" ? <Dumbbell size={17} /> : <Footprints size={17} />} label={experienceMode === "training" ? "Training plan" : "Everyday movement"} />
               <NavButton active={tab === "profile"} onClick={() => { setTab("profile"); setMobileNavOpen(false); }} icon={<UserRound size={17} />} label="Profile & progress" />
+              <NavButton active={tab === "notifications"} onClick={() => { setTab("notifications"); setMobileNavOpen(false); }} icon={<Bell size={17} />} label="Notifications" />
+              {(portalRoles.includes("owner") || portalRoles.includes("dietitian")) && <NavButton active={tab === "dietitian"} onClick={() => { setTab("dietitian"); setMobileNavOpen(false); }} icon={<Users size={17} />} label="Dietitian admin" />}
             </div>
           </nav>
-          <div className="breadcrumb"><span>Workspace</span><span className="crumb-slash">/</span><strong>{tab === "overview" ? "Overview" : tab === "nutrition" ? "Nutrition" : tab === "profile" ? "Profile & progress" : experienceMode === "training" ? "Training plan" : "Everyday movement"}</strong></div>
+          <div className="breadcrumb"><span>Workspace</span><span className="crumb-slash">/</span><strong>{tab === "overview" ? "Overview" : tab === "nutrition" ? "Nutrition" : tab === "profile" ? "Profile & progress" : tab === "notifications" ? "Notifications" : tab === "dietitian" ? "Dietitian admin" : experienceMode === "training" ? "Training plan" : "Everyday movement"}</strong></div>
           <div className="topbar-actions">
             <div className="today-pill"><span className="status-dot" /> {new Date().toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })}</div>
-            <button className="icon-button notification-button" aria-label="Notifications" onClick={() => setToast("You're all caught up.")}><Bell size={18} /><i /></button>
+            <button className={`icon-button notification-button ${unreadNotificationCount ? "has-unread" : ""}`} aria-label={`Notifications${unreadNotificationCount ? `, ${unreadNotificationCount} unread` : ""}`} onClick={() => setTab("notifications")}><Bell size={18} />{unreadNotificationCount > 0 && <span className="notification-count">{unreadNotificationCount > 9 ? "9+" : unreadNotificationCount}</span>}</button>
             <button className="top-avatar" aria-label="Open profile and progress" title="Profile and progress" data-tour="tour-profile" onClick={() => setTab("profile")}>
               {avatarInitial(userName)}<i className="avatar-online" />
             </button>
@@ -854,10 +1218,28 @@ function App() {
             progressError={progressError}
             experienceMode={experienceMode}
             goals={goals}
+            dietitianApplication={dietitianApplication}
+            dietitianDirectory={dietitianDirectory}
+            sharedDietitianId={sharedDietitianId}
+            portalRoles={portalRoles}
+            portalLoading={portalLoading}
+            portalError={portalError}
+            onRequestDietitianAccess={requestDietitianAccess}
+            onShareWithDietitian={shareWithDietitian}
+            onRevokeDietitianSharing={revokeDietitianSharing}
             onSaveProfile={saveHealthProfile}
             onSaveWeight={saveWeightCheckin}
             onChangeMode={changeExperienceMode}
             onSignOut={signOut}
+          /> : tab === "notifications" ? <NotificationsPage notifications={notifications} loading={notificationsLoading} error={notificationsError} onMarkRead={markNotificationRead} /> : tab === "dietitian" ? <DietitianPortalPage
+            roles={portalRoles}
+            applications={dietitianApplications}
+            clients={dietitianClients}
+            loading={adminLoading}
+            error={adminError}
+            onDecide={decideDietitianApplication}
+            onSaveGoals={saveClientGoals}
+            onReview={submitDietitianReview}
           /> : <>
           <div className="page-heading">
             <div>
@@ -1008,7 +1390,7 @@ function Brand() {
   </div>;
 }
 
-function ProfilePage({ email, profile, progressDays, progressLoading, progressError, experienceMode, goals, onSaveProfile, onSaveWeight, onChangeMode, onSignOut }: {
+function ProfilePage({ email, profile, progressDays, progressLoading, progressError, experienceMode, goals, dietitianApplication, dietitianDirectory, sharedDietitianId, portalRoles, portalLoading, portalError, onRequestDietitianAccess, onShareWithDietitian, onRevokeDietitianSharing, onSaveProfile, onSaveWeight, onChangeMode, onSignOut }: {
   email: string;
   profile: HealthProfile;
   progressDays: ProgressDay[];
@@ -1016,6 +1398,15 @@ function ProfilePage({ email, profile, progressDays, progressLoading, progressEr
   progressError: string;
   experienceMode: ExperienceMode;
   goals: Goals;
+  dietitianApplication: DietitianApplication | null;
+  dietitianDirectory: DietitianOption[];
+  sharedDietitianId: string | null;
+  portalRoles: PortalRole[];
+  portalLoading: boolean;
+  portalError: string;
+  onRequestDietitianAccess: (fullName: string, credential: string) => Promise<boolean>;
+  onShareWithDietitian: (dietitianId: string) => Promise<boolean>;
+  onRevokeDietitianSharing: () => Promise<boolean>;
   onSaveProfile: (profile: HealthProfile) => Promise<boolean>;
   onSaveWeight: (weight: number) => Promise<boolean>;
   onChangeMode: (mode: ExperienceMode) => Promise<boolean>;
@@ -1026,11 +1417,19 @@ function ProfilePage({ email, profile, progressDays, progressLoading, progressEr
   const [savingProfile, setSavingProfile] = useState(false);
   const [savingWeight, setSavingWeight] = useState(false);
   const [savingMode, setSavingMode] = useState(false);
+  const [applicationName, setApplicationName] = useState(profile.fullName);
+  const [applicationCredential, setApplicationCredential] = useState("");
+  const [applicationBusy, setApplicationBusy] = useState(false);
+  const [selectedDietitian, setSelectedDietitian] = useState(sharedDietitianId ?? "");
+  const [sharingBusy, setSharingBusy] = useState(false);
+  const [sharingError, setSharingError] = useState("");
 
   useEffect(() => {
     setForm(profile);
     setWeightInput(profile.weightKg?.toString() ?? "");
+    setApplicationName(profile.fullName);
   }, [profile]);
+  useEffect(() => setSelectedDietitian(sharedDietitianId ?? ""), [sharedDietitianId]);
 
   async function submitProfile(event: FormEvent) {
     event.preventDefault();
@@ -1060,6 +1459,42 @@ function ProfilePage({ email, profile, progressDays, progressLoading, progressEr
       await onChangeMode(mode);
     } finally {
       setSavingMode(false);
+    }
+  }
+
+  async function submitDietitianApplication(event: FormEvent) {
+    event.preventDefault();
+    setApplicationBusy(true);
+    try {
+      await onRequestDietitianAccess(applicationName, applicationCredential);
+    } finally {
+      setApplicationBusy(false);
+    }
+  }
+
+  async function submitDietitianSharing(event: FormEvent) {
+    event.preventDefault();
+    if (!selectedDietitian) return;
+    setSharingBusy(true);
+    setSharingError("");
+    try {
+      if (!await onShareWithDietitian(selectedDietitian)) {
+        setSharingError("Sharing could not be updated. Check the message above and try again.");
+      }
+    } finally {
+      setSharingBusy(false);
+    }
+  }
+
+  async function revokeSharing() {
+    setSharingBusy(true);
+    setSharingError("");
+    try {
+      if (!await onRevokeDietitianSharing()) {
+        setSharingError("Sharing could not be revoked. Check the message above and try again.");
+      }
+    } finally {
+      setSharingBusy(false);
     }
   }
 
@@ -1142,6 +1577,52 @@ function ProfilePage({ email, profile, progressDays, progressLoading, progressEr
         <div className="retention-hint"><Clock3 size={14} /> Dated check-ins are kept for 3 days. Your latest weight remains in your profile.</div>
       </section>
     </div>
+
+    <section className="portal-settings-grid">
+      <section className="card portal-settings-card">
+        <div className="section-kicker">DIETITIAN ACCESS</div>
+        <h2>Apply for dietitian admin</h2>
+        {portalLoading && <p className="portal-muted">Checking application status...</p>}
+        {portalError && <div className="form-error" role="alert">Could not load dietitian features: {portalError}. If the portal tables are missing, run the dietitian portal migration in Supabase.</div>}
+        {dietitianApplication && <div className={`application-status status-${dietitianApplication.application_status}`}>
+          <strong>{dietitianApplication.application_status === "pending" ? "Application pending" : dietitianApplication.application_status === "approved" ? "Application approved" : "Application declined"}</strong>
+          <span>{dietitianApplication.application_status === "pending"
+            ? "An owner must approve your professional credentials before dietitian tools are enabled."
+            : dietitianApplication.application_status === "approved"
+              ? "Your account has dietitian access."
+              : "You can submit a revised application below."}</span>
+        </div>}
+        {!portalRoles.includes("dietitian") && !portalRoles.includes("owner") && dietitianApplication?.application_status !== "pending" && dietitianApplication?.application_status !== "approved" && <form className="portal-application-form" onSubmit={(event) => void submitDietitianApplication(event)}>
+          <p>Access is granted only after owner review. Submitting an application does not grant access to user data.</p>
+          <label className="form-label">Full name
+            <input required minLength={2} maxLength={100} value={applicationName} onChange={(event) => setApplicationName(event.target.value)} />
+          </label>
+          <label className="form-label">Professional credential or registration detail
+            <textarea required minLength={2} maxLength={300} rows={3} value={applicationCredential} onChange={(event) => setApplicationCredential(event.target.value)} placeholder="Provide details for owner verification" />
+          </label>
+          <button type="submit" className="button button-dark" disabled={applicationBusy || portalLoading}>{applicationBusy ? "Submitting..." : "Submit application"} <ArrowRight size={14} /></button>
+        </form>}
+      </section>
+
+      <section className="card portal-settings-card">
+        <div className="section-kicker">PROGRESS SHARING</div>
+        <h2>Choose your dietitian</h2>
+        <p>Only your selected, owner-approved dietitian can view your health profile and recent meal, movement, and weight progress. You can revoke access at any time.</p>
+        {portalLoading ? <div className="portal-muted">Loading approved dietitians...</div> : dietitianDirectory.length ? <form className="portal-share-form" onSubmit={(event) => void submitDietitianSharing(event)}>
+          <label className="form-label">Approved dietitian
+            <select value={selectedDietitian} required onChange={(event) => setSelectedDietitian(event.target.value)}>
+              <option value="" disabled>Select a dietitian</option>
+              {dietitianDirectory.map((item) => <option value={item.user_id} key={item.user_id}>{item.display_name}</option>)}
+            </select>
+          </label>
+          <div className="portal-share-actions"><button type="submit" className="button button-dark" disabled={sharingBusy || !selectedDietitian}>{sharingBusy ? "Saving..." : sharedDietitianId ? "Update sharing" : "Share my progress"}</button></div>
+        </form> : <div className="portal-muted">No approved dietitians are currently available.</div>}
+        {sharedDietitianId && <div className="portal-share-actions"><button type="button" className="button button-outline" disabled={sharingBusy} onClick={() => void revokeSharing()}>Revoke access</button></div>}
+        {sharedDietitianId && <div className="sharing-active"><ShieldCheck size={15} /> Progress sharing is active with {dietitianDirectory.find((item) => item.user_id === sharedDietitianId)?.display_name ?? "your selected dietitian"}.</div>}
+        {sharingError && <div className="form-error" role="alert">{sharingError}</div>}
+        <div className="retention-hint"><Clock3 size={14} /> Meal, movement, and weight records available for review expire after 3 days.</div>
+      </section>
+    </section>
 
     <section className="progress-section">
       <div className="section-heading">
@@ -1240,6 +1721,215 @@ function WeightTrendChart({ days }: { days: ProgressDay[] }) {
 
 function formatProgressDay(date: string): string {
   return new Date(`${date}T12:00:00`).toLocaleDateString(undefined, { weekday: "short" });
+}
+
+function dailyGoalsMet(day: ProgressDay, goals: Goals): boolean {
+  const withinRange = (value: number, target: number) => value >= target * 0.9 && value <= target * 1.1;
+  return withinRange(day.calories - day.activityCalories, goals.calories)
+    && withinRange(day.protein, goals.protein)
+    && withinRange(day.carbs, goals.carbs)
+    && withinRange(day.fat, goals.fat);
+}
+
+function NotificationsPage({ notifications, loading, error, onMarkRead }: {
+  notifications: UserNotification[];
+  loading: boolean;
+  error: string;
+  onMarkRead: (notificationId: string) => Promise<boolean>;
+}) {
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const unreadCount = notifications.filter((notification) => !notification.read_at).length;
+
+  async function markRead(id: string) {
+    setBusyId(id);
+    try {
+      await onMarkRead(id);
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  return <div className="portal-page">
+    <div className="page-heading">
+      <div><div className="eyebrow">YOUR UPDATES</div><h1>Notifications</h1><p>Dietitian feedback and nutrition goal changes shared with you.</p></div>
+      {unreadCount > 0 && <span className="unread-summary">{unreadCount} unread</span>}
+    </div>
+    <div className="retention-hint portal-retention"><Clock3 size={14} /> Notifications are automatically removed after 3 days.</div>
+    {loading && <div className="card portal-empty">Loading your notifications...</div>}
+    {error && <div className="form-error" role="alert">Could not load notifications: {error}</div>}
+    {!loading && !error && !notifications.length && <div className="card portal-empty"><Bell size={20} /><strong>You're all caught up.</strong><span>Dietitian reviews and goal updates will appear here.</span></div>}
+    {!loading && !error && notifications.length > 0 && <div className="notification-list">
+      {notifications.map((notification) => <article className={`card notification-card ${notification.read_at ? "is-read" : "is-unread"}`} key={notification.id}>
+        <div className="notification-card-icon">{notification.notification_type === "dietitian_review" ? <CheckCircle2 size={17} /> : <FileText size={17} />}</div>
+        <div className="notification-card-copy">
+          <div className="notification-card-title"><strong>{notification.title}</strong>{!notification.read_at && <span>NEW</span>}</div>
+          <p>{notification.body}</p>
+          <small>{new Date(notification.created_at).toLocaleString()}</small>
+        </div>
+        {!notification.read_at && <button className="button button-outline" disabled={busyId === notification.id} onClick={() => void markRead(notification.id)}>{busyId === notification.id ? "Saving..." : "Mark read"}</button>}
+      </article>)}
+    </div>}
+  </div>;
+}
+
+function DietitianPortalPage({ roles, applications, clients, loading, error, onDecide, onSaveGoals, onReview }: {
+  roles: PortalRole[];
+  applications: DietitianApplicationRow[];
+  clients: SharedClient[];
+  loading: boolean;
+  error: string;
+  onDecide: (userId: string, approve: boolean) => Promise<boolean>;
+  onSaveGoals: (userId: string, goals: Goals) => Promise<boolean>;
+  onReview: (userId: string, reviewDate: string, approve: boolean, remark: string) => Promise<boolean>;
+}) {
+  const [busyUserId, setBusyUserId] = useState<string | null>(null);
+  const isOwner = roles.includes("owner");
+  const isDietitian = roles.includes("dietitian");
+
+  async function decide(userId: string, approve: boolean) {
+    setBusyUserId(userId);
+    try {
+      await onDecide(userId, approve);
+    } finally {
+      setBusyUserId(null);
+    }
+  }
+
+  return <div className="portal-page">
+    <div className="page-heading">
+      <div><div className="eyebrow">PRIVATE HEALTH WORKSPACE</div><h1>Dietitian admin</h1><p>Manage applications and review only the users who explicitly share their progress with you.</p></div>
+      <span className="portal-security-badge"><ShieldCheck size={15} /> Access controlled</span>
+    </div>
+    <div className="retention-hint portal-retention"><Clock3 size={14} /> Progress logs, reviews, and notifications are available for 3 days. Approved days require every target to be within ±10%.</div>
+    {error && <div className="form-error" role="alert">Could not load dietitian data: {error}</div>}
+    {isOwner && <section className="portal-section">
+      <div className="section-heading"><div><div className="section-kicker">OWNER REVIEW</div><h2>Dietitian applications</h2></div><span className="soft-badge">{applications.length} pending</span></div>
+      {loading && <div className="card portal-empty">Loading applications...</div>}
+      {!loading && !error && !applications.length && <div className="card portal-empty">No dietitian applications are awaiting review.</div>}
+      {!loading && applications.length > 0 && <div className="application-list">
+        {applications.map((application) => <article className="card application-card" key={application.user_id}>
+          <div className="application-card-copy">
+            <div className="application-title"><strong>{application.full_name}</strong><span>{application.email}</span></div>
+            <p>{application.credential}</p>
+            <small>Submitted {new Date(application.submitted_at).toLocaleDateString()}</small>
+          </div>
+          <div className="application-actions">
+            <button className="button button-outline" disabled={busyUserId === application.user_id} onClick={() => void decide(application.user_id, false)}>{busyUserId === application.user_id ? "Saving..." : "Decline"}</button>
+            <button className="button button-dark" disabled={busyUserId === application.user_id} onClick={() => void decide(application.user_id, true)}>{busyUserId === application.user_id ? "Saving..." : "Approve"}</button>
+          </div>
+        </article>)}
+      </div>}
+    </section>}
+    {isDietitian && <section className="portal-section">
+      <div className="section-heading"><div><div className="section-kicker">SHARED USERS</div><h2>Client progress</h2></div><span className="soft-badge"><Users size={13} /> {clients.length} assigned</span></div>
+      {loading && <div className="card portal-empty">Loading shared user progress...</div>}
+      {!loading && !error && !clients.length && <div className="card portal-empty"><Users size={20} /><strong>No shared users yet.</strong><span>Users can find approved dietitians and enable sharing from Profile & progress.</span></div>}
+      {!loading && clients.map((client) => <DietitianClientCard key={client.userId} client={client} onSaveGoals={onSaveGoals} onReview={onReview} />)}
+    </section>}
+    {!isOwner && !isDietitian && <div className="form-error" role="alert">This account does not have dietitian-admin access.</div>}
+  </div>;
+}
+
+function DietitianClientCard({ client, onSaveGoals, onReview }: {
+  client: SharedClient;
+  onSaveGoals: (userId: string, goals: Goals) => Promise<boolean>;
+  onReview: (userId: string, reviewDate: string, approve: boolean, remark: string) => Promise<boolean>;
+}) {
+  const [editingGoals, setEditingGoals] = useState(false);
+  const [goalForm, setGoalForm] = useState(client.goals);
+  const [savingGoals, setSavingGoals] = useState(false);
+  const [selectedDate, setSelectedDate] = useState(client.progressDays[client.progressDays.length - 1]?.date ?? "");
+  const [remark, setRemark] = useState("");
+  const [reviewBusy, setReviewBusy] = useState(false);
+
+  useEffect(() => {
+    setGoalForm(client.goals);
+    if (!client.progressDays.some((day) => day.date === selectedDate)) {
+      setSelectedDate(client.progressDays[client.progressDays.length - 1]?.date ?? "");
+    }
+  }, [client.goals, client.progressDays, selectedDate]);
+
+  const selectedDay = client.progressDays.find((day) => day.date === selectedDate);
+  const selectedReview = client.reviews.find((review) => review.review_date === selectedDate);
+  const selectedDayMeetsGoals = selectedDay ? dailyGoalsMet(selectedDay, client.goals) : false;
+
+  async function submitGoals(event: FormEvent) {
+    event.preventDefault();
+    setSavingGoals(true);
+    try {
+      if (await onSaveGoals(client.userId, goalForm)) setEditingGoals(false);
+    } finally {
+      setSavingGoals(false);
+    }
+  }
+
+  async function submitReview(approve: boolean) {
+    if (!selectedDay || (approve && !selectedDayMeetsGoals)) return;
+    setReviewBusy(true);
+    try {
+      if (await onReview(client.userId, selectedDate, approve, remark)) setRemark("");
+    } finally {
+      setReviewBusy(false);
+    }
+  }
+
+  return <article className="card shared-client-card">
+    <div className="shared-client-heading">
+      <div><div className="section-kicker">SHARED PROFILE</div><h3>{client.profile.fullName || client.username}</h3><span>{client.username}</span></div>
+      <button className="button button-outline" onClick={() => setEditingGoals((editing) => !editing)}>{editingGoals ? "Cancel" : "Edit goals"}</button>
+    </div>
+    <div className="client-health-details">
+      <span>Height <strong>{client.profile.heightCm === null ? "—" : `${client.profile.heightCm} cm`}</strong></span>
+      <span>Weight <strong>{client.profile.weightKg === null ? "—" : `${client.profile.weightKg} kg`}</strong></span>
+      <span>Date of birth <strong>{client.profile.dateOfBirth ? new Date(`${client.profile.dateOfBirth}T12:00:00`).toLocaleDateString() : "—"}</strong></span>
+      <span>Activity <strong>{client.profile.activityLevel || "—"}</strong></span>
+      <span>Fitness goal <strong>{client.profile.fitnessGoal || "—"}</strong></span>
+    </div>
+    {editingGoals && <form className="client-goals-form" onSubmit={(event) => void submitGoals(event)}>
+      {([
+        ["calories", "Calories", "kcal"],
+        ["protein", "Protein", "g"],
+        ["carbs", "Carbs", "g"],
+        ["fat", "Fat", "g"],
+      ] as const).map(([field, label, unit]) => <label className="form-label" key={field}>{label} ({unit})
+        <input type="number" min="1" step="1" required value={goalForm[field]} onChange={(event) => setGoalForm({ ...goalForm, [field]: Number(event.target.value) })} />
+      </label>)}
+      <button type="submit" className="button button-dark" disabled={savingGoals}>{savingGoals ? "Saving..." : "Save targets and notify user"}</button>
+    </form>}
+    <div className="client-target-summary">Targets: {client.goals.calories.toLocaleString()} net kcal · P {client.goals.protein}g · C {client.goals.carbs}g · F {client.goals.fat}g</div>
+    <div className="client-days">
+      {client.progressDays.map((day) => {
+        const meets = dailyGoalsMet(day, client.goals);
+        const review = client.reviews.find((item) => item.review_date === day.date);
+        return <button type="button" className={`client-day ${selectedDate === day.date ? "selected" : ""}`} key={day.date} onClick={() => setSelectedDate(day.date)}>
+          <span className="client-day-date">{new Date(`${day.date}T12:00:00`).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })}</span>
+          <span>Net kcal <strong>{(day.calories - day.activityCalories).toLocaleString()}</strong></span>
+          <span>Food kcal <strong>{day.calories.toLocaleString()}</strong></span>
+          <span>Activity kcal <strong>{day.activityCalories.toLocaleString()}</strong></span>
+          <span>P / C / F <strong>{Math.round(day.protein)} / {Math.round(day.carbs)} / {Math.round(day.fat)}g</strong></span>
+          <span>Weight <strong>{day.weightKg === null ? "—" : `${day.weightKg} kg`}</strong></span>
+          <span className={`client-day-status ${review?.status === "approved" ? "approved" : meets ? "meets" : "not-met"}`}>
+            {review?.status === "approved" ? "Approved" : review ? "Feedback sent" : meets ? "Within range" : "Not within range"}
+          </span>
+        </button>;
+      })}
+    </div>
+    {selectedDay && <div className="client-review-panel">
+      <div className="client-review-heading">
+        <div><strong>Review {new Date(`${selectedDate}T12:00:00`).toLocaleDateString()}</strong><span>Net calories and each macro must be within 10% of target.</span></div>
+        {selectedReview && <span className={`review-status ${selectedReview.status}`}>{selectedReview.status === "approved" ? "Approved" : "Needs attention"}</span>}
+      </div>
+      <label className="form-label">Remark for the user
+        <textarea rows={3} maxLength={1000} value={remark} onChange={(event) => setRemark(event.target.value)} placeholder="Optional feedback or context (up to 1000 characters)" />
+      </label>
+      {selectedReview?.remark && <div className="previous-review-remark"><strong>Latest remark</strong><span>{selectedReview.remark}</span></div>}
+      <div className="client-review-actions">
+        <button type="button" className="button button-outline" disabled={reviewBusy} onClick={() => void submitReview(false)}>{reviewBusy ? "Sending..." : "Send feedback"}</button>
+        <button type="button" className="button button-dark" disabled={reviewBusy || !selectedDayMeetsGoals} title={!selectedDayMeetsGoals ? "All targets must be within 10% before approval." : undefined} onClick={() => void submitReview(true)}>{reviewBusy ? "Sending..." : "Approve day"}</button>
+      </div>
+      {!selectedDayMeetsGoals && <small className="review-threshold-note">Approval is disabled because one or more targets are outside the ±10% range.</small>}
+    </div>}
+  </article>;
 }
 
 function MacroCard({ label, current, target, unit, color, icon }: { label: string; current: number; target: number; unit: string; color: string; icon: ReactNode }) {
@@ -1967,6 +2657,186 @@ function AuthLoading({ message = "Checking your account..." }: { message?: strin
   </main>;
 }
 
+function AdminAuthPage({ configured }: { configured: boolean }) {
+  const [registering, setRegistering] = useState(false);
+  const [fullName, setFullName] = useState("");
+  const [credential, setCredential] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (!supabase) {
+      setError("Add your Supabase URL and publishable key to .env.local, then restart the app.");
+      return;
+    }
+    if (registering && (!fullName.trim() || !credential.trim())) {
+      setError("Enter your full name and professional credential for owner review.");
+      return;
+    }
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const result = registering
+        ? await supabase.auth.signUp({
+          email,
+          password,
+          options: {
+            data: {
+              username: fullName.trim(),
+              request_dietitian: true,
+              dietitian_full_name: fullName.trim(),
+              dietitian_credential: credential.trim(),
+            },
+          },
+        })
+        : await supabase.auth.signInWithPassword({ email, password });
+      if (result.error) throw result.error;
+      if (registering && !result.data.session) {
+        setNotice("Application submitted. Confirm your email; dietitian access is enabled only after owner approval.");
+      }
+    } catch (authError) {
+      setError(authError instanceof Error ? authError.message : "Could not authenticate.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return <main className="auth-screen admin-auth-screen">
+    <a className="brand auth-brand" href="/">
+      <span className="brand-mark"><ActivityIcon size={21} strokeWidth={2.8} /></span>
+      <span>form<span className="brand-light">&fuel</span></span>
+    </a>
+    <section className="auth-card">
+      <div className="auth-icon"><ShieldCheck size={21} /></div>
+      <div className="section-kicker">DIETITIAN WORKSPACE</div>
+      <h1>{registering ? "Apply for dietitian access." : "Dietitian admin sign in."}</h1>
+      <p className="auth-intro">{registering
+        ? "Create a separate dietitian account and submit your professional details for owner review."
+        : "Sign in with your approved dietitian account, or register for access."}</p>
+      <form className="auth-form" onSubmit={(event) => void submit(event)}>
+        {registering && <>
+          <label className="form-label">Full name<input type="text" required minLength={2} maxLength={100} autoComplete="name" value={fullName} onChange={(event) => setFullName(event.target.value)} placeholder="Your professional name" /></label>
+          <label className="form-label">Professional credential or registration detail<textarea required minLength={2} maxLength={300} rows={3} value={credential} onChange={(event) => setCredential(event.target.value)} placeholder="For owner verification" /></label>
+        </>}
+        <label className="form-label">Email address<input type="email" autoFocus required autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@example.com" /></label>
+        <label className="form-label">Password<input type="password" minLength={6} required autoComplete={registering ? "new-password" : "current-password"} value={password} onChange={(event) => setPassword(event.target.value)} placeholder="At least 6 characters" /></label>
+        {error && <div className="form-error" role="alert">{error}</div>}
+        {notice && <div className="auth-notice" role="status">{notice}</div>}
+        {!configured && <div className="retention-hint"><CircleHelp size={14} /> Supabase isn’t configured yet. Add your project URL and publishable key to .env.local.</div>}
+        <button type="submit" className="button button-dark auth-submit" disabled={busy}>{busy ? "Please wait..." : registering ? "Submit application" : "Sign in"} <ArrowRight size={15} /></button>
+      </form>
+      <div className="auth-switch">
+        <span>{registering ? "Already registered?" : "Need dietitian access?"}</span>
+        <button type="button" className="text-button" onClick={() => { setRegistering(!registering); setError(""); setNotice(""); }}>{registering ? "Sign in" : "Register"}</button>
+      </div>
+      <div className="auth-admin-link"><a href="/">Return to user sign in</a></div>
+      <div className="auth-retention"><ShieldCheck size={14} /> Admin access requires owner approval.</div>
+    </section>
+  </main>;
+}
+
+function AdminRoutePage({ roles, application, applications, clients, portalLoading, portalError, adminLoading, adminError, onRequestAccess, onDecide, onSaveGoals, onReview, onSignOut, toast, onDismissToast }: {
+  roles: PortalRole[];
+  application: DietitianApplication | null;
+  applications: DietitianApplicationRow[];
+  clients: SharedClient[];
+  portalLoading: boolean;
+  portalError: string;
+  adminLoading: boolean;
+  adminError: string;
+  onRequestAccess: (fullName: string, credential: string) => Promise<boolean>;
+  onDecide: (userId: string, approve: boolean) => Promise<boolean>;
+  onSaveGoals: (userId: string, goals: Goals) => Promise<boolean>;
+  onReview: (userId: string, reviewDate: string, approve: boolean, remark: string) => Promise<boolean>;
+  onSignOut: () => void;
+  toast: string;
+  onDismissToast: () => void;
+}) {
+  const hasAdminRole = roles.includes("owner") || roles.includes("dietitian");
+  return <main className="admin-route-screen">
+    <header className="admin-route-header">
+      <a className="brand" href="/">
+        <span className="brand-mark"><ActivityIcon size={21} strokeWidth={2.8} /></span>
+        <span>form<span className="brand-light">&fuel</span></span>
+      </a>
+      <div className="admin-route-actions">
+        <a className="button button-outline" href="/">User app</a>
+        <button className="button button-outline" onClick={() => void onSignOut()}><LogOut size={14} /> Sign out</button>
+      </div>
+    </header>
+    <div className="admin-route-content">
+      {portalLoading ? <div className="card portal-empty">Checking admin access...</div>
+        : portalError ? <div className="form-error" role="alert">Could not verify admin access: {portalError}. If the portal tables are missing, run the dietitian portal migration in Supabase.</div>
+          : hasAdminRole ? <DietitianPortalPage
+            roles={roles}
+            applications={applications}
+            clients={clients}
+            loading={adminLoading}
+            error={adminError}
+            onDecide={onDecide}
+            onSaveGoals={onSaveGoals}
+            onReview={onReview}
+          />
+            : application?.application_status === "pending" ? <section className="card admin-application-status">
+              <div className="auth-icon"><Clock3 size={21} /></div>
+              <div className="section-kicker">APPLICATION STATUS</div>
+              <h1>Awaiting owner review</h1>
+              <p>Your dietitian application is pending. Admin tools remain unavailable until an owner reviews and approves your professional details.</p>
+              <a className="button button-outline" href="/">Go to the user app</a>
+            </section>
+              : application?.application_status === "approved" ? <section className="card admin-application-status">
+                <div className="auth-icon"><ShieldCheck size={21} /></div>
+                <div className="section-kicker">APPLICATION STATUS</div>
+                <h1>Approved access not detected</h1>
+                <p>Your application is approved, but this session does not have the dietitian role. Sign out and sign back in, or contact the owner.</p>
+              </section>
+                : <AdminApplicationForm wasRejected={application?.application_status === "rejected"} onSubmitApplication={onRequestAccess} />}
+    </div>
+    {toast && <div className="toast"><span className="toast-check"><Check size={14} /></span>{toast}<button aria-label="Dismiss notification" onClick={onDismissToast}><X size={15} /></button></div>}
+  </main>;
+}
+
+function AdminApplicationForm({ wasRejected, onSubmitApplication }: {
+  wasRejected: boolean;
+  onSubmitApplication: (fullName: string, credential: string) => Promise<boolean>;
+}) {
+  const [fullName, setFullName] = useState("");
+  const [credential, setCredential] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    setBusy(true);
+    setError("");
+    try {
+      if (!await onSubmitApplication(fullName, credential)) {
+        setError("The application could not be submitted. Review the error notification and try again.");
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return <section className="auth-card admin-application-card">
+    <div className="auth-icon"><ShieldCheck size={21} /></div>
+    <div className="section-kicker">DIETITIAN REGISTRATION</div>
+    <h1>{wasRejected ? "Resubmit your application." : "Apply for dietitian access."}</h1>
+    <p className="auth-intro">Admin access requires owner approval. Your application does not grant access to users or their health data.</p>
+    <form className="auth-form" onSubmit={(event) => void submit(event)}>
+      <label className="form-label">Full name<input type="text" required minLength={2} maxLength={100} value={fullName} onChange={(event) => setFullName(event.target.value)} /></label>
+      <label className="form-label">Professional credential or registration detail<textarea required minLength={2} maxLength={300} rows={3} value={credential} onChange={(event) => setCredential(event.target.value)} /></label>
+      {error && <div className="form-error" role="alert">{error}</div>}
+      <button type="submit" className="button button-dark auth-submit" disabled={busy}>{busy ? "Submitting..." : "Submit for owner review"} <ArrowRight size={15} /></button>
+    </form>
+  </section>;
+}
+
 function AuthPage({ configured }: { configured: boolean }) {
   const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
@@ -2011,7 +2881,9 @@ function AuthPage({ configured }: { configured: boolean }) {
       <div className="auth-icon"><UserRound size={21} /></div>
       <div className="section-kicker">YOUR DAILY RESET</div>
       <h1>{signUp ? "Start with a little progress." : "Welcome back."}</h1>
-      <p className="auth-intro">{signUp ? "Create an account to track meals, build healthy habits, and keep your plan in sync." : "Sign in to pick up where you left off."}</p>
+      <p className="auth-intro">{signUp
+        ? "Create an account to track meals, build healthy habits, and keep your plan in sync."
+        : "Sign in to pick up where you left off."}</p>
       <form className="auth-form" onSubmit={submit}>
         {signUp && <label className="form-label">Username<input type="text" required minLength={2} maxLength={50} autoComplete="nickname" value={username} onChange={(event) => setUsername(event.target.value)} placeholder="How should we address you?" /></label>}
         <label className="form-label">Email address<input type="email" autoFocus required autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@example.com" /></label>
@@ -2025,6 +2897,7 @@ function AuthPage({ configured }: { configured: boolean }) {
         <span>{signUp ? "Already have an account?" : "New to Form & Fuel?"}</span>
         <button type="button" className="text-button" onClick={() => { setSignUp(!signUp); setError(""); setNotice(""); }}>{signUp ? "Sign in" : "Create account"}</button>
       </div>
+      <div className="auth-admin-link">Dietitian admin? <a href="/admin">Sign in or apply separately</a></div>
       <div className="auth-retention"><Clock3 size={14} /> Your meal logs and photos are automatically deleted after 3 days.</div>
     </section>
     <p className="auth-footer">A little consistency goes a long way.</p>
