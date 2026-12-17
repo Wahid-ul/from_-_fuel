@@ -3,7 +3,7 @@ import type { ChangeEvent, FormEvent, ReactNode } from "react";
 import {
   Activity as ActivityIcon, ArrowRight, ArrowUpRight, Bell, Bike, BedDouble,
   Camera, Check, CircleHelp, Clock3, Dumbbell, Flame, Footprints, Heart, Home, Leaf, LogOut, Plus,
-  Salad, Settings2, Sparkles, Upload, UserRound, X,
+  Menu, Salad, Settings2, Sparkles, Upload, UserRound, X,
 } from "lucide-react";
 import { supabase } from "./lib/supabase";
 
@@ -206,6 +206,7 @@ function App() {
   const [activityFormType, setActivityFormType] = useState<ActivityType>("walking");
   const [showGoals, setShowGoals] = useState(false);
   const [showLifestyleChooser, setShowLifestyleChooser] = useState(false);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [session, setSession] = useState<{ email: string; userId: string; userName: string } | null>(null);
   const [authLoading, setAuthLoading] = useState(Boolean(supabase));
   const [profileLoading, setProfileLoading] = useState(Boolean(supabase));
@@ -221,6 +222,7 @@ function App() {
   const [workoutDone, setWorkoutDone] = useState(false);
   const [tourStep, setTourStep] = useState<number | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
+  const mobileWorkspaceRef = useRef<HTMLElement>(null);
 
   const demoMode = !supabase;
   const localOnly = !session;
@@ -470,6 +472,23 @@ function App() {
     const timeout = window.setTimeout(() => setToast(""), 3800);
     return () => window.clearTimeout(timeout);
   }, [toast]);
+  useEffect(() => {
+    if (!mobileNavOpen) return;
+    function closeOnOutsideClick(event: PointerEvent) {
+      if (event.target instanceof Node && !mobileWorkspaceRef.current?.contains(event.target)) {
+        setMobileNavOpen(false);
+      }
+    }
+    function closeOnEscape(event: KeyboardEvent) {
+      if (event.key === "Escape") setMobileNavOpen(false);
+    }
+    document.addEventListener("pointerdown", closeOnOutsideClick);
+    window.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.removeEventListener("pointerdown", closeOnOutsideClick);
+      window.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [mobileNavOpen]);
   useEffect(() => {
     const cleanupExpiredMeals = window.setInterval(() => {
       setMeals((previous) => previous.filter((meal) => meal.expiresAt > Date.now()));
@@ -805,6 +824,28 @@ function App() {
             </button>
           </div>
         </header>
+
+        <nav className="mobile-workspace-nav" aria-label="Workspace navigation" ref={mobileWorkspaceRef}>
+          <div className="mobile-workspace-bar">
+            <span className="mobile-workspace-label">Workspace</span>
+            <button
+              type="button"
+              className="mobile-workspace-toggle"
+              aria-label={mobileNavOpen ? "Close workspace navigation" : "Open workspace navigation"}
+              aria-expanded={mobileNavOpen}
+              aria-controls="mobile-workspace-items"
+              onClick={() => setMobileNavOpen((open) => !open)}
+            >
+              {mobileNavOpen ? <X size={19} /> : <Menu size={19} />}
+            </button>
+          </div>
+          <div id="mobile-workspace-items" className="mobile-workspace-items" hidden={!mobileNavOpen}>
+            <NavButton active={tab === "overview"} onClick={() => { setTab("overview"); setMobileNavOpen(false); }} icon={<Home size={17} />} label="Overview" />
+            <NavButton active={tab === "nutrition"} onClick={() => { setTab("nutrition"); setMobileNavOpen(false); }} icon={<Salad size={17} />} label="Nutrition" />
+            <NavButton active={tab === "training"} onClick={() => { setTab("training"); setMobileNavOpen(false); }} icon={experienceMode === "training" ? <Dumbbell size={17} /> : <Footprints size={17} />} label={experienceMode === "training" ? "Training plan" : "Everyday movement"} />
+            <NavButton active={tab === "profile"} onClick={() => { setTab("profile"); setMobileNavOpen(false); }} icon={<UserRound size={17} />} label="Profile & progress" />
+          </div>
+        </nav>
 
         <div className="page-wrap">
           {tab === "profile" ? <ProfilePage
