@@ -814,7 +814,27 @@ function App() {
 
       <main className="main-content">
         <header className="topbar">
-          <div className="mobile-brand-wrap"><Brand mobile /></div>
+          <nav className="mobile-workspace-nav" aria-label="Workspace navigation" ref={mobileWorkspaceRef}>
+            <div className="mobile-workspace-bar">
+              <span className="mobile-workspace-label">Workspace</span>
+              <button
+                type="button"
+                className="mobile-workspace-toggle"
+                aria-label={mobileNavOpen ? "Close workspace navigation" : "Open workspace navigation"}
+                aria-expanded={mobileNavOpen}
+                aria-controls="mobile-workspace-items"
+                onClick={() => setMobileNavOpen((open) => !open)}
+              >
+                {mobileNavOpen ? <X size={19} /> : <Menu size={19} />}
+              </button>
+            </div>
+            <div id="mobile-workspace-items" className="mobile-workspace-items" hidden={!mobileNavOpen}>
+              <NavButton active={tab === "overview"} onClick={() => { setTab("overview"); setMobileNavOpen(false); }} icon={<Home size={17} />} label="Overview" />
+              <NavButton active={tab === "nutrition"} onClick={() => { setTab("nutrition"); setMobileNavOpen(false); }} icon={<Salad size={17} />} label="Nutrition" />
+              <NavButton active={tab === "training"} onClick={() => { setTab("training"); setMobileNavOpen(false); }} icon={experienceMode === "training" ? <Dumbbell size={17} /> : <Footprints size={17} />} label={experienceMode === "training" ? "Training plan" : "Everyday movement"} />
+              <NavButton active={tab === "profile"} onClick={() => { setTab("profile"); setMobileNavOpen(false); }} icon={<UserRound size={17} />} label="Profile & progress" />
+            </div>
+          </nav>
           <div className="breadcrumb"><span>Workspace</span><span className="crumb-slash">/</span><strong>{tab === "overview" ? "Overview" : tab === "nutrition" ? "Nutrition" : tab === "profile" ? "Profile & progress" : experienceMode === "training" ? "Training plan" : "Everyday movement"}</strong></div>
           <div className="topbar-actions">
             <div className="today-pill"><span className="status-dot" /> {new Date().toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })}</div>
@@ -824,28 +844,6 @@ function App() {
             </button>
           </div>
         </header>
-
-        <nav className="mobile-workspace-nav" aria-label="Workspace navigation" ref={mobileWorkspaceRef}>
-          <div className="mobile-workspace-bar">
-            <span className="mobile-workspace-label">Workspace</span>
-            <button
-              type="button"
-              className="mobile-workspace-toggle"
-              aria-label={mobileNavOpen ? "Close workspace navigation" : "Open workspace navigation"}
-              aria-expanded={mobileNavOpen}
-              aria-controls="mobile-workspace-items"
-              onClick={() => setMobileNavOpen((open) => !open)}
-            >
-              {mobileNavOpen ? <X size={19} /> : <Menu size={19} />}
-            </button>
-          </div>
-          <div id="mobile-workspace-items" className="mobile-workspace-items" hidden={!mobileNavOpen}>
-            <NavButton active={tab === "overview"} onClick={() => { setTab("overview"); setMobileNavOpen(false); }} icon={<Home size={17} />} label="Overview" />
-            <NavButton active={tab === "nutrition"} onClick={() => { setTab("nutrition"); setMobileNavOpen(false); }} icon={<Salad size={17} />} label="Nutrition" />
-            <NavButton active={tab === "training"} onClick={() => { setTab("training"); setMobileNavOpen(false); }} icon={experienceMode === "training" ? <Dumbbell size={17} /> : <Footprints size={17} />} label={experienceMode === "training" ? "Training plan" : "Everyday movement"} />
-            <NavButton active={tab === "profile"} onClick={() => { setTab("profile"); setMobileNavOpen(false); }} icon={<UserRound size={17} />} label="Profile & progress" />
-          </div>
-        </nav>
 
         <div className="page-wrap">
           {tab === "profile" ? <ProfilePage
@@ -1003,8 +1001,8 @@ function NavButton({ active, onClick, icon, label }: { active: boolean; onClick:
   return <button className={`nav-item ${active ? "active" : ""}`} onClick={onClick}>{icon}<span>{label}</span>{active && <span className="nav-active-mark" />}</button>;
 }
 
-function Brand({ mobile = false }: { mobile?: boolean }) {
-  return <div className={`brand${mobile ? " mobile-brand" : ""}`} aria-label="Form & Fuel">
+function Brand() {
+  return <div className="brand" aria-label="Form & Fuel">
     <span className="brand-mark"><ActivityIcon size={21} strokeWidth={2.8} /></span>
     <span>form<span className="brand-light">&fuel</span></span>
   </div>;
