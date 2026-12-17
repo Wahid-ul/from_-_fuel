@@ -1672,7 +1672,7 @@ function MealModal({
         </button>
       </div>
       {notice && <div className="auth-notice" role="status">{notice}</div>}
-      <label className="form-label">Meal name<input autoFocus placeholder="e.g. Salmon & roasted vegetables" value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} /></label>
+      <label className="form-label">Meal name<input placeholder="e.g. Salmon & roasted vegetables" value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} /></label>
       <label className="form-label">Calories <span className="input-unit">kcal</span><input type="number" min="0" required placeholder="0" value={form.calories} onChange={(event) => setForm({ ...form, calories: event.target.value })} /></label>
       <div className="form-macro-grid">
         {(["protein", "carbs", "fat"] as const).map((field) => <label className="form-label" key={field}>{field[0].toUpperCase() + field.slice(1)} <span className="input-unit">g</span><input type="number" min="0" required placeholder="0" value={form[field]} onChange={(event) => setForm({ ...form, [field]: event.target.value })} /></label>)}
