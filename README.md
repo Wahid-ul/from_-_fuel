@@ -1,6 +1,6 @@
 # Form & Fuel
 
-A React nutrition and fitness dashboard. It supports manual meal logging, macro and calorie progress, adjustable daily targets, a beginner-friendly strength/cardio plan, and AI-assisted meal-photo estimates. In the **Log a meal** form, upload a food photo to estimate and prefill the meal name, calories, protein, carbs, and fat; review or edit the estimate before saving.
+A React nutrition and fitness dashboard. It supports manual meal logging, macro and calorie progress, adjustable daily targets, a beginner-friendly strength/cardio plan, and AI-assisted meal-photo estimates. In the **Log a meal** form, upload a food photo to estimate and prefill the meal name, calories, protein, carbs, and fat; review or edit the estimate before saving. The **Log a meal** form is itemized: a meal name followed by food rows. Each row searches the Indian food database (INDB) — picking a suggestion fills macros from that food's per-100 g values scaled by the portion (grams or bowls; bowl weights come from `food_items.bowl_g`, falling back to 150 g). Foods not in the database can use manually entered macros per portion. Meal totals are computed from the items but remain editable, and the breakdown is stored in `meal_logs.items`. Uploading a photo returns the meal name plus individual foods with estimated portions; each is matched to the database when possible, with AI estimates kept as editable fallbacks.
 
 On the first signed-in visit, users choose Training or Everyday mode before taking a mode-specific guided tour. The guide explains calorie balance, food-based macro totals, photo estimates, meal logging, activity/workout tracking, goals, and data retention. Users can skip it; setup completion is remembered in the current browser for that account.
 
@@ -36,7 +36,9 @@ For an existing project, run [`supabase/migrations/20261209_profile_health_weigh
 
 After the base schema and the earlier profile/weight migration are installed, run [`supabase/migrations/20261210_dietitian_portal.sql`](./supabase/migrations/20261210_dietitian_portal.sql) in the Supabase SQL Editor. Run it for new projects as well as existing projects. The migration adds protected owner/dietitian roles, applications, user-controlled sharing assignments, constrained target/review functions, and user notifications. It also extends the existing cleanup function so reviews and notifications expire after three days.
 
-Then run [`supabase/migrations/20261217_dietitian_owner_decisions.sql`](./supabase/migrations/20261217_dietitian_owner_decisions.sql). It adds the owner approve/decline function used by the admin workspace and ensures dietitian access is activated only after both owner approval and email confirmation — confirming an email alone never grants access.
+Then run [`supabase/migrations/20261217_dietitian_owner_decisions.sql`](./supabase/migrations/20261217_dietitian_owner_decisions.sql). It adds the owner approve/decline function used by the admin workspace and ensures dietitian access is activated only after both owner approval and email confirmation — confirming an email alone never grants access. Also run [`supabase/migrations/20261217_first_owner_setup.sql`](./supabase/migrations/20261217_first_owner_setup.sql), which adds a one-time "Make this account the owner" button on `/admin` for the first account — it disappears as soon as any owner exists.
+
+For meal-name suggestions, run [`supabase/migrations/20261218_food_items.sql`](./supabase/migrations/20261218_food_items.sql) and then [`supabase/seed/food_items.sql`](./supabase/seed/food_items.sql) (the INDB 2024.11 food composition table, ~1,014 foods). Values are per 100 g edible portion. Also run [`supabase/migrations/20261218_meal_items.sql`](./supabase/migrations/20261218_meal_items.sql), which adds the `items` jsonb column to `meal_logs` and a nullable `bowl_g` column to `food_items` for per-food bowl portions.
 
 If you already ran an earlier copy of this migration and `/admin` reports `permission denied for table app_roles`, run these grants in the SQL Editor:
 
@@ -60,7 +62,7 @@ to authenticated;
 grant select, insert, update, delete on table public.dietitian_assignments to authenticated;
 ```
 
-To bootstrap the first owner, first create and confirm that person's regular account, replace `owner@example.com` below with its exact email, then run this once in the SQL Editor:
+To bootstrap the first owner without that button, first create and confirm that person's regular account, replace `owner@example.com` below with its exact email, then run this once in the SQL Editor (only needed if the one-time claim button is unavailable):
 
 ```sql
 do $$

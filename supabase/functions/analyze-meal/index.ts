@@ -56,16 +56,16 @@ Deno.serve(async (request: Request) => {
     body: JSON.stringify({
       model: "gpt-4o-mini",
       response_format: { type: "json_object" },
-      max_tokens: 300,
+      max_tokens: 700,
       messages: [
         {
           role: "system",
-          content: "Estimate nutrition for the visible food in this meal photo. Return JSON with keys name (short descriptive string), calories (whole kcal), protein, carbs, fat (grams, one decimal maximum). Estimate realistic portions. If the photo is unclear, give your best conservative estimate. This is an approximate estimate, never a medical diagnosis.",
+          content: "Analyze the visible meal in this photo. Return JSON with keys name (short meal title string), calories, protein, carbs, fat (meal totals: whole kcal and grams), and items (array of the individual foods you can identify, 1 to 12 entries). Each item must have name (short food name string), grams (estimated edible portion weight, number), calories, protein, carbs, fat (that item's contribution for the stated portion). Base item macros on the stated gram portion. If the photo is unclear, give your best conservative estimate. These are approximate estimates, never a medical diagnosis.",
         },
         {
           role: "user",
           content: [
-            { type: "text", text: "Estimate this meal's calories and macronutrients." },
+            { type: "text", text: "Estimate this meal's name, total nutrition, and individual food items with portions." },
             { type: "image_url", image_url: { url: signedImage.signedUrl, detail: "high" } },
           ],
         },
@@ -91,6 +91,30 @@ Deno.serve(async (request: Request) => {
 
   const result = estimate as Record<string, unknown>;
   const numbers = [result.calories, result.protein, result.carbs, result.fat].map(Number);
+  const rawItems = Array.isArray(result.items) ? result.items.slice(0, 12) : [];
+  const items: Array<Record<string, number | string>> = [];
+  for (const rawItem of rawItems) {
+    if (!rawItem || typeof rawItem !== "object" || Array.isArray(rawItem)) continue;
+    const item = rawItem as Record<string, unknown>;
+    const itemNumbers = [item.calories, item.protein, item.carbs, item.fat, item.grams].map(Number);
+    if (
+      typeof item.name !== "string" ||
+      !item.name.trim() ||
+      item.name.length > 80 ||
+      itemNumbers.some((value) => !Number.isFinite(value) || value < 0 || value > 5000) ||
+      Number(item.grams) <= 0
+    ) {
+      continue;
+    }
+    items.push({
+      name: item.name.trim(),
+      grams: Math.round(Number(item.grams)),
+      calories: Math.round(Number(item.calories) * 10) / 10,
+      protein: Math.round(Number(item.protein) * 10) / 10,
+      carbs: Math.round(Number(item.carbs) * 10) / 10,
+      fat: Math.round(Number(item.fat) * 10) / 10,
+    });
+  }
   if (
     typeof result.name !== "string" ||
     !result.name.trim() ||
@@ -100,12 +124,26 @@ Deno.serve(async (request: Request) => {
     return respond({ error: "The meal analysis returned invalid nutrition values. Please try again." }, 502);
   }
 
+  // Prefer itemized sums for totals when items were identified.
+  const totals = items.length
+    ? items.reduce(
+        (sum, item) => ({
+          calories: sum.calories + Number(item.calories),
+          protein: sum.protein + Number(item.protein),
+          carbs: sum.carbs + Number(item.carbs),
+          fat: sum.fat + Number(item.fat),
+        }),
+        { calories: 0, protein: 0, carbs: 0, fat: 0 },
+      )
+    : { calories: numbers[0], protein: numbers[1], carbs: numbers[2], fat: numbers[3] };
+
   return respond({
     name: result.name.trim(),
-    calories: Math.round(numbers[0]),
-    protein: Math.round(numbers[1] * 10) / 10,
-    carbs: Math.round(numbers[2] * 10) / 10,
-    fat: Math.round(numbers[3] * 10) / 10,
+    calories: Math.round(totals.calories),
+    protein: Math.round(totals.protein * 10) / 10,
+    carbs: Math.round(totals.carbs * 10) / 10,
+    fat: Math.round(totals.fat * 10) / 10,
+    items,
     estimate: true,
   });
 });

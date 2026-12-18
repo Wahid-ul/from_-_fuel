@@ -7,6 +7,14 @@ import {
 } from "lucide-react";
 import { supabase } from "./lib/supabase";
 
+type MealItemRecord = {
+  name: string;
+  grams: number;
+  calories: number;
+  protein: number;
+  carbs: number;
+  fat: number;
+};
 type Meal = {
   id: string;
   name: string;
@@ -15,6 +23,7 @@ type Meal = {
   protein: number;
   carbs: number;
   fat: number;
+  items?: MealItemRecord[];
   photoPath?: string;
   isEstimate?: boolean;
   expiresAt: number;
@@ -41,8 +50,9 @@ type WorkoutExercise = {
 };
 type WorkoutDetails = { exercises: WorkoutExercise[] };
 type WorkoutEstimate = { caloriesBurned: number; note: string };
+type AnalyzedMealItem = MealItemRecord;
 type MealEstimate = Pick<Meal, "name" | "calories" | "protein" | "carbs" | "fat">;
-type AnalyzedMealPhoto = MealEstimate & { photoPath: string };
+type AnalyzedMealPhoto = MealEstimate & { items: AnalyzedMealItem[]; photoPath: string };
 type Tab = "overview" | "nutrition" | "training" | "profile" | "notifications" | "dietitian";
 type PortalRole = "owner" | "dietitian";
 type DietitianApplication = {
@@ -83,6 +93,15 @@ type UserNotification = {
   read_at: string | null;
 };
 type ChatMessage = { role: "user" | "assistant"; content: string };
+type FoodItem = {
+  food_code: string;
+  food_name: string;
+  energy_kcal: number;
+  protein_g: number;
+  carb_g: number;
+  fat_g: number;
+  bowl_g: number | null;
+};
 type HealthProfile = {
   fullName: string;
   dateOfBirth: string;
@@ -402,7 +421,7 @@ function App() {
       const startOfDay = new Date();
       startOfDay.setHours(0, 0, 0, 0);
       const [mealResult, activityResult, profileResult] = await Promise.all([
-        supabase!.from("meal_logs").select("id,name,calories,protein,carbs,fat,photo_path,created_at")
+        supabase!.from("meal_logs").select("id,name,calories,protein,carbs,fat,items,photo_path,created_at")
           .gte("created_at", startOfDay.toISOString()).order("created_at", { ascending: true }),
         supabase!.from("activity_logs").select("id,activity_type,duration_minutes,calories_burned,workout_details,created_at")
           .gte("created_at", startOfDay.toISOString()).order("created_at", { ascending: true }),
@@ -418,6 +437,7 @@ function App() {
         protein: Number(meal.protein),
         carbs: Number(meal.carbs),
         fat: Number(meal.fat),
+        items: Array.isArray(meal.items) ? meal.items as MealItemRecord[] : undefined,
         photoPath: meal.photo_path ?? undefined,
         time: new Date(meal.created_at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }),
         expiresAt: new Date(meal.created_at).getTime() + expiration,
@@ -753,6 +773,7 @@ function App() {
       const { data, error } = await supabase.from("meal_logs").insert({
         name: newMeal.name, calories: newMeal.calories, protein: newMeal.protein,
         carbs: newMeal.carbs, fat: newMeal.fat, photo_path: newMeal.photoPath ?? null,
+        items: newMeal.items ?? null,
       }).select("id").single();
       if (error) throw error;
       newMeal.id = data.id;
@@ -776,8 +797,17 @@ function App() {
         body: { imagePath: photoPath },
       });
       if (error) throw new Error(await functionErrorMessage(error));
-      const estimate = data as MealEstimate;
-      return { ...estimate, photoPath };
+      const estimate = data as MealEstimate & { items?: AnalyzedMealItem[] };
+      const items = Array.isArray(estimate.items) ? estimate.items : [];
+      return {
+        name: estimate.name,
+        calories: estimate.calories,
+        protein: estimate.protein,
+        carbs: estimate.carbs,
+        fat: estimate.fat,
+        items,
+        photoPath: photoPath,
+      };
     } catch (error) {
       const { error: cleanupError } = await supabase.storage.from("meal-photos").remove([photoPath]);
       if (cleanupError) console.error("Could not remove failed meal photo upload:", cleanupError.message);
@@ -810,6 +840,7 @@ function App() {
       const { data: savedMeal, error: saveError } = await supabase.from("meal_logs").insert({
         name: analyzedPhoto.name, calories: analyzedPhoto.calories, protein: analyzedPhoto.protein,
         carbs: analyzedPhoto.carbs, fat: analyzedPhoto.fat, photo_path: analyzedPhoto.photoPath,
+        items: analyzedPhoto.items.length ? analyzedPhoto.items : null,
       }).select("id").single();
       if (saveError) throw saveError;
       setMeals((previous) => [...previous, {
@@ -1148,6 +1179,7 @@ function App() {
     onDecide={decideDietitianApplication}
     onSaveGoals={saveClientGoals}
     onReview={submitDietitianReview}
+    onOwnerClaimed={() => setPortalRefreshToken((value) => value + 1)}
     onSignOut={signOut}
     toast={toast}
     onDismissToast={() => setToast("")}
@@ -2419,7 +2451,9 @@ function MealModal({
   onAnalyzePhoto: (file: File) => Promise<AnalyzedMealPhoto>;
   onDiscardPhoto: (photoPath: string) => Promise<void>;
 }) {
-  const [form, setForm] = useState({ name: "", calories: "", protein: "", carbs: "", fat: "" });
+  const [form, setForm] = useState({ name: "" });
+  const [items, setItems] = useState<MealItemDraft[]>(() => [newMealItemDraft()]);
+  const [totals, setTotals] = useState({ calories: "", protein: "", carbs: "", fat: "" });
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [saving, setSaving] = useState(false);
@@ -2433,6 +2467,65 @@ function MealModal({
       if (photoPreview) URL.revokeObjectURL(photoPreview);
     };
   }, [photoPreview]);
+
+  const itemsSignature = items.map((item) => [
+    item.food?.food_code ?? "",
+    item.custom ? "custom" : "db",
+    item.amount,
+    item.unit,
+    item.macros.calories,
+    item.macros.protein,
+    item.macros.carbs,
+    item.macros.fat,
+  ].join(":")).join("|");
+
+  useEffect(() => {
+    const sum = { calories: 0, protein: 0, carbs: 0, fat: 0 };
+    for (const item of items) {
+      const macros = mealItemMacros(item);
+      sum.calories += macros.calories;
+      sum.protein += macros.protein;
+      sum.carbs += macros.carbs;
+      sum.fat += macros.fat;
+    }
+    setTotals({
+      calories: String(Math.round(sum.calories)),
+      protein: String(Math.round(sum.protein * 10) / 10),
+      carbs: String(Math.round(sum.carbs * 10) / 10),
+      fat: String(Math.round(sum.fat * 10) / 10),
+    });
+    // itemsSignature captures every field that changes the computed totals.
+  }, [itemsSignature]);
+
+  function updateItem(id: string, patch: Partial<MealItemDraft>) {
+    setItems((previous) => previous.map((item) => item.id === id ? { ...item, ...patch } : item));
+  }
+
+  function pickFoodForItem(id: string, food: FoodItem) {
+    setItems((previous) => previous.map((item) => item.id === id
+      ? { ...item, name: food.food_name, food, custom: false }
+      : item));
+  }
+
+  function toggleCustomMacros(id: string) {
+    setItems((previous) => previous.map((item) => {
+      if (item.id !== id) return item;
+      if (item.custom) {
+        return item.food ? { ...item, custom: false } : item;
+      }
+      const macros = mealItemMacros(item);
+      return {
+        ...item,
+        custom: true,
+        macros: {
+          calories: String(Math.round(macros.calories)),
+          protein: String(Math.round(macros.protein * 10) / 10),
+          carbs: String(Math.round(macros.carbs * 10) / 10),
+          fat: String(Math.round(macros.fat * 10) / 10),
+        },
+      };
+    }));
+  }
 
   async function selectPhoto(event: ChangeEvent<HTMLInputElement>) {
     const input = event.currentTarget;
@@ -2457,14 +2550,9 @@ function MealModal({
       pendingPhotoPath.current = analyzed.photoPath;
       if (previousPhotoPath) await onDiscardPhoto(previousPhotoPath);
       setPhotoPreview(URL.createObjectURL(file));
-      setForm({
-        name: analyzed.name,
-        calories: String(analyzed.calories),
-        protein: String(analyzed.protein),
-        carbs: String(analyzed.carbs),
-        fat: String(analyzed.fat),
-      });
-      setNotice("AI estimate added. Review the values and adjust them if needed.");
+      setForm({ name: analyzed.name });
+      setItems(await mealItemDraftsFromAnalysis(analyzed.items));
+      setNotice("AI estimate added. Check each food item and portion, then save.");
     } catch (photoError) {
       setError(photoError instanceof Error ? photoError.message : "Could not analyze this photo.");
     } finally {
@@ -2482,18 +2570,48 @@ function MealModal({
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    const values = [form.calories, form.protein, form.carbs, form.fat].map(Number);
-    if (!form.name.trim() || values.some((value) => !Number.isFinite(value) || value < 0)) {
-      setError("Enter a meal name and non-negative macro values."); return;
+    const namedItems = items.filter((item) => item.name.trim());
+    const totalValues = [totals.calories, totals.protein, totals.carbs, totals.fat].map(Number);
+    if (!form.name.trim() || !namedItems.length) {
+      setError("Enter a meal name and at least one food item."); return;
     }
+    for (const item of namedItems) {
+      if (!item.custom && item.food) {
+        const amount = Number(item.amount);
+        if (!Number.isFinite(amount) || amount <= 0) {
+          setError(`Enter a portion size for ${item.food.food_name}.`); return;
+        }
+      } else {
+        for (const value of Object.values(item.macros)) {
+          if (value.trim() !== "" && (!Number.isFinite(Number(value)) || Number(value) < 0)) {
+            setError(`Macro values for ${item.name.trim()} must be non-negative numbers.`); return;
+          }
+        }
+      }
+    }
+    if (totalValues.some((value) => !Number.isFinite(value) || value < 0)) {
+      setError("Meal totals must be non-negative numbers."); return;
+    }
+    const records: MealItemRecord[] = namedItems.map((item) => {
+      const macros = mealItemMacros(item);
+      return {
+        name: item.food && !item.custom ? item.food.food_name : item.name.trim(),
+        grams: Math.round(mealItemGrams(item) * 10) / 10,
+        calories: Math.round(macros.calories * 10) / 10,
+        protein: Math.round(macros.protein * 10) / 10,
+        carbs: Math.round(macros.carbs * 10) / 10,
+        fat: Math.round(macros.fat * 10) / 10,
+      };
+    });
     setSaving(true); setError("");
     try {
       await onSave({
         name: form.name.trim(),
-        calories: values[0],
-        protein: values[1],
-        carbs: values[2],
-        fat: values[3],
+        calories: totalValues[0],
+        protein: totalValues[1],
+        carbs: totalValues[2],
+        fat: totalValues[3],
+        items: records,
         photoPath: pendingPhotoPath.current ?? undefined,
         isEstimate: Boolean(pendingPhotoPath.current),
       });
@@ -2504,30 +2622,264 @@ function MealModal({
     } finally { setSaving(false); }
   }
   return <Modal title="Log a meal" onClose={close} className="meal-modal">
-    <p className="modal-intro">Add nutrition manually or upload a photo to estimate its macros.</p>
+    <p className="modal-intro">Name your meal, add each food with its portion, or upload a photo for an AI estimate.</p>
     <form onSubmit={submit}>
       <div className="meal-photo-tool">
         <input ref={photoInput} type="file" accept="image/jpeg,image/png,image/webp" className="visually-hidden" onChange={selectPhoto} />
         {photoPreview && <img className="meal-photo-preview" src={photoPreview} alt="Selected meal for nutrition estimate" />}
         <div className="meal-photo-copy">
           <span className="photo-prompt-icon"><Camera size={17} /></span>
-          <span><strong>Estimate from a photo</strong><small>AI fills in calories, protein, carbs and fat.</small></span>
+          <span><strong>Estimate from a photo</strong><small>AI lists the foods and portions for you to review.</small></span>
         </div>
         <button type="button" className="button button-outline meal-photo-button" onClick={() => photoInput.current?.click()} disabled={analyzing || saving}>
           <Upload size={15} /> {analyzing ? "Analyzing..." : photoPreview ? "Choose another photo" : "Upload photo"}
         </button>
       </div>
       {notice && <div className="auth-notice" role="status">{notice}</div>}
-      <label className="form-label">Meal name<input placeholder="e.g. Salmon & roasted vegetables" value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} /></label>
-      <label className="form-label">Calories <span className="input-unit">kcal</span><input type="number" min="0" required placeholder="0" value={form.calories} onChange={(event) => setForm({ ...form, calories: event.target.value })} /></label>
-      <div className="form-macro-grid">
-        {(["protein", "carbs", "fat"] as const).map((field) => <label className="form-label" key={field}>{field[0].toUpperCase() + field.slice(1)} <span className="input-unit">g</span><input type="number" min="0" required placeholder="0" value={form[field]} onChange={(event) => setForm({ ...form, [field]: event.target.value })} /></label>)}
+      <label className="form-label">Meal name<input placeholder="e.g. Sunday lunch" value={form.name} onChange={(event) => setForm({ name: event.target.value })} /></label>
+      <div className="meal-items">
+        <div className="meal-items-heading"><span className="section-kicker">FOOD ITEMS</span><button type="button" className="text-button" onClick={() => setItems((previous) => [...previous, newMealItemDraft()])}><Plus size={14} /> Add food</button></div>
+        {items.map((item, index) => <MealItemRow
+          key={item.id}
+          index={index}
+          item={item}
+          onChange={(patch) => updateItem(item.id, patch)}
+          onPickFood={(food) => pickFoodForItem(item.id, food)}
+          onToggleCustom={() => toggleCustomMacros(item.id)}
+          onRemove={() => setItems((previous) => previous.length > 1 ? previous.filter((entry) => entry.id !== item.id) : previous)}
+        />)}
       </div>
-      <div className="retention-hint"><Clock3 size={14} /> Meal logs and photos are automatically deleted after 3 days.</div>
+      <div className="meal-totals">
+        <div className="section-kicker">MEAL TOTAL · EDITABLE</div>
+        <label className="form-label">Calories <span className="input-unit">kcal</span><input type="number" min="0" placeholder="0" value={totals.calories} onChange={(event) => setTotals({ ...totals, calories: event.target.value })} /></label>
+        <div className="form-macro-grid">
+          {(["protein", "carbs", "fat"] as const).map((field) => <label className="form-label" key={field}>{field[0].toUpperCase() + field.slice(1)} <span className="input-unit">g</span><input type="number" min="0" placeholder="0" value={totals[field]} onChange={(event) => setTotals({ ...totals, [field]: event.target.value })} /></label>)}
+        </div>
+      </div>
+      <div className="retention-hint"><Clock3 size={14} /> Meal logs and photos are automatically deleted after 3 days. Indian food database values are per 100 g; bowl portions use each food's bowl weight when known.</div>
       {error && <div className="form-error" role="alert">{error}</div>}
       <div className="modal-actions"><button type="button" className="button button-outline" onClick={close} disabled={analyzing || saving}>Cancel</button><button type="submit" className="button button-dark" disabled={saving || analyzing}>{saving ? "Saving..." : "Save meal"}</button></div>
     </form>
   </Modal>;
+}
+
+const BOWL_FALLBACK_GRAMS = 150;
+
+type MealItemDraft = {
+  id: string;
+  name: string;
+  food: FoodItem | null;
+  amount: string;
+  unit: "g" | "bowl";
+  custom: boolean;
+  macros: { calories: string; protein: string; carbs: string; fat: string };
+};
+
+function newMealItemDraft(): MealItemDraft {
+  return {
+    id: crypto.randomUUID(),
+    name: "",
+    food: null,
+    amount: "100",
+    unit: "g",
+    custom: true,
+    macros: { calories: "", protein: "", carbs: "", fat: "" },
+  };
+}
+
+function mealItemGrams(item: MealItemDraft): number {
+  const amount = Number(item.amount);
+  if (!Number.isFinite(amount) || amount <= 0) return 0;
+  const bowlGrams = item.food?.bowl_g ?? BOWL_FALLBACK_GRAMS;
+  return item.unit === "bowl" ? amount * bowlGrams : amount;
+}
+
+function mealItemMacros(item: MealItemDraft): { calories: number; protein: number; carbs: number; fat: number } {
+  if (item.custom || !item.food) {
+    return {
+      calories: Number(item.macros.calories) || 0,
+      protein: Number(item.macros.protein) || 0,
+      carbs: Number(item.macros.carbs) || 0,
+      fat: Number(item.macros.fat) || 0,
+    };
+  }
+  const scale = mealItemGrams(item) / 100;
+  return {
+    calories: Number(item.food.energy_kcal) * scale,
+    protein: Number(item.food.protein_g) * scale,
+    carbs: Number(item.food.carb_g) * scale,
+    fat: Number(item.food.fat_g) * scale,
+  };
+}
+
+const FOOD_ITEM_COLUMNS = "food_code,food_name,energy_kcal,protein_g,carb_g,fat_g,bowl_g";
+
+function escapeFoodPattern(query: string): string {
+  return query.trim().replace(/[%_\\]/g, "");
+}
+
+async function searchFoodItems(query: string, limit = 6): Promise<FoodItem[]> {
+  if (!supabase) return [];
+  const pattern = escapeFoodPattern(query);
+  if (pattern.length < 2) return [];
+  const { data, error } = await supabase.from("food_items")
+    .select(FOOD_ITEM_COLUMNS)
+    .ilike("food_name", `%${pattern}%`)
+    .order("food_name")
+    .limit(limit);
+  if (error) return [];
+  return (data ?? []) as FoodItem[];
+}
+
+async function matchFoodItem(query: string): Promise<FoodItem | null> {
+  const matches = await searchFoodItems(query, 1);
+  return matches[0] ?? null;
+}
+
+async function mealItemDraftsFromAnalysis(aiItems: AnalyzedMealItem[]): Promise<MealItemDraft[]> {
+  const drafts: MealItemDraft[] = [];
+  for (const aiItem of aiItems.slice(0, 12)) {
+    const grams = Math.round(Number(aiItem.grams));
+    const portion = String(Number.isFinite(grams) && grams > 0 ? grams : 100);
+    const food = await matchFoodItem(aiItem.name);
+    if (food) {
+      drafts.push({
+        id: crypto.randomUUID(),
+        name: food.food_name,
+        food,
+        amount: portion,
+        unit: "g",
+        custom: false,
+        macros: { calories: "", protein: "", carbs: "", fat: "" },
+      });
+    } else {
+      drafts.push({
+        id: crypto.randomUUID(),
+        name: aiItem.name,
+        food: null,
+        amount: portion,
+        unit: "g",
+        custom: true,
+        macros: {
+          calories: String(Math.round(Number(aiItem.calories) || 0)),
+          protein: String(Math.round(Number(aiItem.protein) * 10) / 10 || 0),
+          carbs: String(Math.round(Number(aiItem.carbs) * 10) / 10 || 0),
+          fat: String(Math.round(Number(aiItem.fat) * 10) / 10 || 0),
+        },
+      });
+    }
+  }
+  return drafts.length ? drafts : [newMealItemDraft()];
+}
+
+function FoodSearchInput({ value, onChange, onSelect, placeholder }: {
+  value: string;
+  onChange: (value: string) => void;
+  onSelect: (food: FoodItem) => void;
+  placeholder?: string;
+}) {
+  const [matches, setMatches] = useState<FoodItem[]>([]);
+  const [open, setOpen] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => () => {
+    if (timer.current) clearTimeout(timer.current);
+  }, []);
+
+  useEffect(() => {
+    if (timer.current) clearTimeout(timer.current);
+    const query = value.trim();
+    if (!supabase || query.length < 2) {
+      setMatches([]);
+      return;
+    }
+    timer.current = setTimeout(() => {
+      void searchFoodItems(query).then(setMatches);
+    }, 250);
+  }, [value]);
+
+  return <span className="food-name-field">
+    <input
+      placeholder={placeholder}
+      value={value}
+      onChange={(event) => { onChange(event.target.value); setOpen(true); }}
+      onFocus={() => setOpen(true)}
+      onBlur={() => window.setTimeout(() => setOpen(false), 150)}
+      onKeyDown={(event) => { if (event.key === "Escape") setOpen(false); }}
+    />
+    {open && matches.length > 0 && <span className="food-suggest" role="listbox" aria-label="Food database suggestions">
+      <span className="food-suggest-head">Indian food database · per 100 g</span>
+      {matches.map((food) => <button
+        type="button"
+        role="option"
+        aria-selected="false"
+        className="food-suggest-item"
+        key={food.food_code}
+        onMouseDown={(event) => { event.preventDefault(); onSelect(food); setOpen(false); }}
+      >
+        <strong>{food.food_name}</strong>
+        <span>{Math.round(Number(food.energy_kcal))} kcal · P {Math.round(Number(food.protein_g) * 10) / 10}g · C {Math.round(Number(food.carb_g) * 10) / 10}g · F {Math.round(Number(food.fat_g) * 10) / 10}g{food.bowl_g ? ` · bowl ≈${Math.round(Number(food.bowl_g))} g` : ""}</span>
+      </button>)}
+    </span>}
+  </span>;
+}
+
+function MealItemRow({ index, item, onChange, onPickFood, onToggleCustom, onRemove }: {
+  index: number;
+  item: MealItemDraft;
+  onChange: (patch: Partial<MealItemDraft>) => void;
+  onPickFood: (food: FoodItem) => void;
+  onToggleCustom: () => void;
+  onRemove: () => void;
+}) {
+  const macros = mealItemMacros(item);
+  const grams = mealItemGrams(item);
+  const usesDatabase = !item.custom && Boolean(item.food);
+  return <div className="meal-item">
+    <div className="meal-item-top">
+      <span className="meal-item-number">{index + 1}</span>
+      <FoodSearchInput
+        value={item.name}
+        placeholder="Food item name (e.g. Dal, Roti, Paneer)"
+        onChange={(name) => onChange({ name })}
+        onSelect={onPickFood}
+      />
+      <button type="button" className="meal-item-remove" aria-label={`Remove food item ${index + 1}`} onClick={onRemove}><X size={14} /></button>
+    </div>
+    <div className="meal-item-controls">
+      <label className="meal-item-portion">Portion
+        <span className="meal-item-portion-fields">
+          <input type="number" min="1" step="1" value={item.amount} onChange={(event) => onChange({ amount: event.target.value })} aria-label="Portion size" />
+          <select value={item.unit} onChange={(event) => onChange({ unit: event.target.value === "bowl" ? "bowl" : "g" })} aria-label="Portion unit">
+            <option value="g">g</option>
+            <option value="bowl">bowl{item.food?.bowl_g ? ` (≈${Math.round(Number(item.food.bowl_g))} g)` : ` (≈${BOWL_FALLBACK_GRAMS} g)`}</option>
+          </select>
+        </span>
+      </label>
+      <button
+        type="button"
+        className="meal-item-custom-toggle"
+        disabled={item.custom && !item.food}
+        title={item.custom && !item.food ? "Pick a food above to auto-calculate, or enter macros manually" : undefined}
+        onClick={onToggleCustom}
+      >{usesDatabase ? "Edit macros" : "Use food values"}</button>
+    </div>
+    {usesDatabase && <div className="meal-item-macros">
+      ≈ {Math.round(macros.calories)} kcal · P {Math.round(macros.protein * 10) / 10}g · C {Math.round(macros.carbs * 10) / 10}g · F {Math.round(macros.fat * 10) / 10}g
+      <small> for {Math.round(grams).toLocaleString()} g{item.unit === "bowl" ? ` (${item.amount} bowl${Number(item.amount) === 1 ? "" : "s"})` : ""}</small>
+    </div>}
+    {(item.custom || !item.food) && <div className="meal-item-custom-macros">
+      {([
+        ["calories", "kcal"],
+        ["protein", "g"],
+        ["carbs", "g"],
+        ["fat", "g"],
+      ] as const).map(([field, unit]) => <label className="form-label" key={field}>{field === "calories" ? "kcal" : field[0].toUpperCase() + field.slice(1)} <span className="input-unit">{unit}</span>
+        <input type="number" min="0" step="0.1" placeholder="0" value={item.macros[field]} onChange={(event) => onChange({ macros: { ...item.macros, [field]: event.target.value } })} />
+      </label>)}
+      <small className="meal-item-custom-note">Manual totals for this portion{item.unit === "bowl" ? ` (≈${Math.round(grams).toLocaleString()} g)` : ` (${Math.round(grams).toLocaleString()} g)`}.</small>
+    </div>}
+  </div>;
 }
 
 function GoalsModal({ goals, onClose, onSave }: { goals: Goals; onClose: () => void; onSave: (goals: Goals) => Promise<void> }) {
@@ -2857,7 +3209,7 @@ function AdminAuthPage({ configured }: { configured: boolean }) {
   </main>;
 }
 
-function AdminRoutePage({ roles, application, applications, clients, portalLoading, portalError, adminLoading, adminError, onRequestAccess, onDecide, onSaveGoals, onReview, onSignOut, toast, onDismissToast }: {
+function AdminRoutePage({ roles, application, applications, clients, portalLoading, portalError, adminLoading, adminError, onRequestAccess, onDecide, onSaveGoals, onReview, onOwnerClaimed, onSignOut, toast, onDismissToast }: {
   roles: PortalRole[];
   application: DietitianApplication | null;
   applications: DietitianApplicationRow[];
@@ -2870,11 +3222,40 @@ function AdminRoutePage({ roles, application, applications, clients, portalLoadi
   onDecide: (userId: string, approve: boolean) => Promise<boolean>;
   onSaveGoals: (userId: string, goals: Goals) => Promise<boolean>;
   onReview: (userId: string, reviewDate: string, approve: boolean, remark: string) => Promise<boolean>;
+  onOwnerClaimed: () => void;
   onSignOut: () => void;
   toast: string;
   onDismissToast: () => void;
 }) {
   const hasAdminRole = roles.includes("owner") || roles.includes("dietitian");
+  const [ownerSetupAvailable, setOwnerSetupAvailable] = useState(false);
+  const [claimingOwner, setClaimingOwner] = useState(false);
+  const [claimError, setClaimError] = useState("");
+
+  useEffect(() => {
+    if (!supabase || hasAdminRole) return;
+    let active = true;
+    void supabase.rpc("owner_setup_available").then(({ data, error }) => {
+      if (active && !error && data === true) setOwnerSetupAvailable(true);
+    });
+    return () => { active = false; };
+  }, [hasAdminRole]);
+
+  async function claimOwner() {
+    if (!supabase) return;
+    setClaimingOwner(true);
+    setClaimError("");
+    try {
+      const { error } = await supabase.rpc("claim_first_owner");
+      if (error) throw new Error(error.message);
+      setOwnerSetupAvailable(false);
+      onOwnerClaimed();
+    } catch (error) {
+      setClaimError(error instanceof Error ? error.message : "Could not activate owner access.");
+    } finally {
+      setClaimingOwner(false);
+    }
+  }
   return <main className="admin-route-screen">
     <header className="admin-route-header">
       <a className="brand" href="/">
@@ -2887,6 +3268,16 @@ function AdminRoutePage({ roles, application, applications, clients, portalLoadi
       </div>
     </header>
     <div className="admin-route-content">
+      {!portalLoading && !portalError && !hasAdminRole && ownerSetupAvailable && <section className="card admin-owner-setup">
+        <div className="auth-icon"><ShieldCheck size={21} /></div>
+        <div className="section-kicker">FIRST-TIME SETUP</div>
+        <h1>No owner account exists yet</h1>
+        <p>This is the first dietitian portal setup. Claim owner access for this account to review and approve dietitian applications — including your own pending application below.</p>
+        {claimError && <div className="form-error" role="alert">{claimError}</div>}
+        <button type="button" className="button button-dark auth-submit" disabled={claimingOwner} onClick={() => void claimOwner()}>
+          {claimingOwner ? "Activating..." : "Make this account the owner"} <ArrowRight size={15} />
+        </button>
+      </section>}
       {portalLoading ? <div className="card portal-empty">Checking admin access...</div>
         : portalError ? <div className="form-error" role="alert">Could not verify admin access: {portalError}. If the portal tables are missing, run the dietitian portal migration in Supabase.</div>
           : hasAdminRole ? <DietitianPortalPage
