@@ -2651,9 +2651,9 @@ function MealModal({
       </div>
       <div className="meal-totals">
         <div className="section-kicker">MEAL TOTAL · EDITABLE</div>
-        <label className="form-label">Calories <span className="input-unit">kcal</span><input type="number" min="0" placeholder="0" value={totals.calories} onChange={(event) => setTotals({ ...totals, calories: event.target.value })} /></label>
+        <label className="form-label">Calories <span className="input-unit">kcal</span><input type="number" min="0" step="any" placeholder="0" value={totals.calories} onChange={(event) => setTotals({ ...totals, calories: event.target.value })} /></label>
         <div className="form-macro-grid">
-          {(["protein", "carbs", "fat"] as const).map((field) => <label className="form-label" key={field}>{field[0].toUpperCase() + field.slice(1)} <span className="input-unit">g</span><input type="number" min="0" placeholder="0" value={totals[field]} onChange={(event) => setTotals({ ...totals, [field]: event.target.value })} /></label>)}
+          {(["protein", "carbs", "fat"] as const).map((field) => <label className="form-label" key={field}>{field[0].toUpperCase() + field.slice(1)} <span className="input-unit">g</span><input type="number" min="0" step="any" placeholder="0" value={totals[field]} onChange={(event) => setTotals({ ...totals, [field]: event.target.value })} /></label>)}
         </div>
       </div>
       <div className="retention-hint"><Clock3 size={14} /> Meal logs and photos are automatically deleted after 3 days. Indian food database values are per 100 g; bowl portions use each food's bowl weight when known.</div>
@@ -2849,7 +2849,7 @@ function MealItemRow({ index, item, onChange, onPickFood, onToggleCustom, onRemo
     <div className="meal-item-controls">
       <label className="meal-item-portion">Portion
         <span className="meal-item-portion-fields">
-          <input type="number" min="1" step="1" value={item.amount} onChange={(event) => onChange({ amount: event.target.value })} aria-label="Portion size" />
+          <input type="number" min="0" step="any" value={item.amount} onChange={(event) => onChange({ amount: event.target.value })} aria-label="Portion size" />
           <select value={item.unit} onChange={(event) => onChange({ unit: event.target.value === "bowl" ? "bowl" : "g" })} aria-label="Portion unit">
             <option value="g">g</option>
             <option value="bowl">bowl{item.food?.bowl_g ? ` (≈${Math.round(Number(item.food.bowl_g))} g)` : ` (≈${BOWL_FALLBACK_GRAMS} g)`}</option>
@@ -2875,7 +2875,7 @@ function MealItemRow({ index, item, onChange, onPickFood, onToggleCustom, onRemo
         ["carbs", "g"],
         ["fat", "g"],
       ] as const).map(([field, unit]) => <label className="form-label" key={field}>{field === "calories" ? "kcal" : field[0].toUpperCase() + field.slice(1)} <span className="input-unit">{unit}</span>
-        <input type="number" min="0" step="0.1" placeholder="0" value={item.macros[field]} onChange={(event) => onChange({ macros: { ...item.macros, [field]: event.target.value } })} />
+        <input type="number" min="0" step="any" placeholder="0" value={item.macros[field]} onChange={(event) => onChange({ macros: { ...item.macros, [field]: event.target.value } })} />
       </label>)}
       <small className="meal-item-custom-note">Manual totals for this portion{item.unit === "bowl" ? ` (≈${Math.round(grams).toLocaleString()} g)` : ` (${Math.round(grams).toLocaleString()} g)`}.</small>
     </div>}

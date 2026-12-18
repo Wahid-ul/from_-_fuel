@@ -600,6 +600,8 @@ button:disabled { opacity: .6; cursor: not-allowed; }
   .workout-modal-actions > * { min-width: 0; white-space: normal; }
   .modal-backdrop { padding: 12px; }
   .modal-card { min-width: 0; padding: 16px; }
+  .modal-card input, .modal-card select, .modal-card textarea { font-size: 16px; }
+  .modal-card .form-label input, .modal-card .form-label select, .meal-item-portion-fields input, .meal-item-portion-fields select, .meal-item-custom-macros input { height: 40px; }
   .modal-actions { flex-wrap: wrap; }
   .meal-modal {
     width: 100%;
