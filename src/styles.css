@@ -930,3 +930,14 @@ button:disabled { opacity: .6; cursor: not-allowed; }
 @media (max-width: 700px) {
   .meal-item-custom-macros { grid-template-columns: repeat(2,minmax(0,1fr)); }
 }
+
+.app-shell { padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); }
+.coach-fab { bottom: calc(22px + env(safe-area-inset-bottom, 0px)); }
+.coach-panel { bottom: calc(82px + env(safe-area-inset-bottom, 0px)); }
+.toast { bottom: calc(20px + env(safe-area-inset-bottom, 0px)); }
+@media (max-width: 700px) {
+  .coach-fab { bottom: calc(84px + env(safe-area-inset-bottom, 0px)); }
+  .coach-panel { bottom: calc(140px + env(safe-area-inset-bottom, 0px)); }
+}
+
+.meal-fill-button { margin-top: 6px; }

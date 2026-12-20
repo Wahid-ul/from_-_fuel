@@ -3,9 +3,11 @@ import type { ChangeEvent, FormEvent, ReactNode } from "react";
 import {
   Activity as ActivityIcon, ArrowRight, ArrowUpRight, Bell, Bike, BedDouble,
   Camera, Check, CheckCircle2, CircleHelp, Clock3, Dumbbell, FileText, Flame, Footprints, Heart, Home, Leaf, LogOut, MessageCircle, Plus,
-  Menu, Salad, Send, Settings2, ShieldCheck, Sparkles, Upload, UserRound, Users, X,
+  Menu, Salad, Search, Send, Settings2, ShieldCheck, Sparkles, Upload, UserRound, Users, X,
 } from "lucide-react";
 import { supabase } from "./lib/supabase";
+import { Capacitor } from "@capacitor/core";
+import { Camera as CapacitorCamera, CameraResultType, CameraSource } from "@capacitor/camera";
 
 type MealItemRecord = {
   name: string;
@@ -95,7 +97,7 @@ type UserNotification = {
 type ChatMessage = { role: "user" | "assistant"; content: string };
 type FoodItem = {
   food_code: string;
-  food_name: string;
+  recipe_name: string;
   energy_kcal: number;
   protein_g: number;
   carb_g: number;
@@ -2503,8 +2505,42 @@ function MealModal({
 
   function pickFoodForItem(id: string, food: FoodItem) {
     setItems((previous) => previous.map((item) => item.id === id
-      ? { ...item, name: food.food_name, food, custom: false }
+      ? { ...item, name: food.recipe_name, food, custom: false }
       : item));
+  }
+
+  async function fillItemsFromMealName(mealName: string) {
+    const tokens = mealName.toLowerCase().split(/[^a-zA-Z]+/).filter((token) => token.length >= 3).slice(0, 4);
+    if (!tokens.length) {
+      setNotice("Enter a meal name to find matching foods.");
+      return;
+    }
+    const found: FoodItem[] = [];
+    const seen = new Set<string>();
+    for (const token of tokens) {
+      const matches = await searchFoodItems(token, 3, "ingredient");
+      for (const match of matches) {
+        if (seen.has(match.food_code)) continue;
+        seen.add(match.food_code);
+        found.push(match);
+        if (found.length >= 5) break;
+      }
+      if (found.length >= 5) break;
+    }
+    if (!found.length) {
+      setNotice(`No ingredient matches found for "${mealName}". Add foods manually.`);
+      return;
+    }
+    setItems(found.map((food) => ({
+      id: crypto.randomUUID(),
+      name: food.recipe_name,
+      food,
+      amount: "100",
+      unit: "g",
+      custom: false,
+      macros: { calories: "", protein: "", carbs: "", fat: "" },
+    })));
+    setNotice(`Filled ${found.length} food item(s) from "${mealName}". Check portions, then save.`);
   }
 
   function toggleCustomMacros(id: string) {
@@ -2527,11 +2563,7 @@ function MealModal({
     }));
   }
 
-  async function selectPhoto(event: ChangeEvent<HTMLInputElement>) {
-    const input = event.currentTarget;
-    const file = input.files?.[0];
-    if (!file) return;
-    input.value = "";
+  async function handlePhotoFile(file: File) {
     if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
       setError("Choose a JPEG, PNG, or WebP meal photo.");
       return;
@@ -2550,13 +2582,45 @@ function MealModal({
       pendingPhotoPath.current = analyzed.photoPath;
       if (previousPhotoPath) await onDiscardPhoto(previousPhotoPath);
       setPhotoPreview(URL.createObjectURL(file));
-      setForm({ name: analyzed.name });
+      const recipeMatch = await matchRecipeName(analyzed.name);
+      const matchedName = recipeMatch && recipeMatch.score >= 0.3 ? recipeMatch.recipe_name : analyzed.name;
+      setForm({ name: matchedName });
       setItems(await mealItemDraftsFromAnalysis(analyzed.items));
-      setNotice("AI estimate added. Check each food item and portion, then save.");
+      setNotice(recipeMatch && recipeMatch.score >= 0.3
+        ? `Matched to recipe "${recipeMatch.recipe_name}". Check each food item and portion, then save.`
+        : "AI estimate added. Check each food item and portion, then save.");
     } catch (photoError) {
       setError(photoError instanceof Error ? photoError.message : "Could not analyze this photo.");
     } finally {
       setAnalyzing(false);
+    }
+  }
+
+  async function selectPhoto(event: ChangeEvent<HTMLInputElement>) {
+    const input = event.currentTarget;
+    const file = input.files?.[0];
+    if (!file) return;
+    input.value = "";
+    await handlePhotoFile(file);
+  }
+
+  async function takePhoto() {
+    if (!Capacitor.isNativePlatform()) return;
+    setError("");
+    setNotice("");
+    try {
+      const photo = await CapacitorCamera.getPhoto({
+        quality: 90,
+        allowEditing: false,
+        resultType: CameraResultType.Uri,
+        source: CameraSource.Camera,
+      });
+      if (!photo.webPath) return;
+      const blob = await (await fetch(photo.webPath)).blob();
+      const file = new File([blob], `meal-${Date.now()}.jpg`, { type: blob.type || "image/jpeg" });
+      await handlePhotoFile(file);
+    } catch {
+      setError("Could not capture the photo. Please try again or upload one instead.");
     }
   }
 
@@ -2579,7 +2643,7 @@ function MealModal({
       if (!item.custom && item.food) {
         const amount = Number(item.amount);
         if (!Number.isFinite(amount) || amount <= 0) {
-          setError(`Enter a portion size for ${item.food.food_name}.`); return;
+          setError(`Enter a portion size for ${item.food.recipe_name}.`); return;
         }
       } else {
         for (const value of Object.values(item.macros)) {
@@ -2595,7 +2659,7 @@ function MealModal({
     const records: MealItemRecord[] = namedItems.map((item) => {
       const macros = mealItemMacros(item);
       return {
-        name: item.food && !item.custom ? item.food.food_name : item.name.trim(),
+        name: item.food && !item.custom ? item.food.recipe_name : item.name.trim(),
         grams: Math.round(mealItemGrams(item) * 10) / 10,
         calories: Math.round(macros.calories * 10) / 10,
         protein: Math.round(macros.protein * 10) / 10,
@@ -2634,9 +2698,24 @@ function MealModal({
         <button type="button" className="button button-outline meal-photo-button" onClick={() => photoInput.current?.click()} disabled={analyzing || saving}>
           <Upload size={15} /> {analyzing ? "Analyzing..." : photoPreview ? "Choose another photo" : "Upload photo"}
         </button>
+        {Capacitor.isNativePlatform() && <button type="button" className="button button-outline meal-photo-button" onClick={() => void takePhoto()} disabled={analyzing || saving}>
+          <Camera size={15} /> Take photo
+        </button>}
       </div>
       {notice && <div className="auth-notice" role="status">{notice}</div>}
-      <label className="form-label">Meal name<input placeholder="e.g. Sunday lunch" value={form.name} onChange={(event) => setForm({ name: event.target.value })} /></label>
+      <label className="form-label">Meal name
+        <FoodSearchInput
+          heading="Recipe suggestions"
+          placeholder="e.g. Sunday lunch"
+          value={form.name}
+          onChange={(name) => setForm({ name })}
+          onSelect={(food) => {
+            setForm({ name: food.recipe_name });
+            void fillItemsFromMealName(food.recipe_name);
+          }}
+        />
+        {form.name.trim() && <button type="button" className="text-button meal-fill-button" onClick={() => void fillItemsFromMealName(form.name)}><Search size={13} /> Find matching foods</button>}
+      </label>
       <div className="meal-items">
         <div className="meal-items-heading"><span className="section-kicker">FOOD ITEMS</span><button type="button" className="text-button" onClick={() => setItems((previous) => [...previous, newMealItemDraft()])}><Plus size={14} /> Add food</button></div>
         {items.map((item, index) => <MealItemRow
@@ -2712,28 +2791,55 @@ function mealItemMacros(item: MealItemDraft): { calories: number; protein: numbe
   };
 }
 
-const FOOD_ITEM_COLUMNS = "food_code,food_name,energy_kcal,protein_g,carb_g,fat_g,bowl_g";
+const FOOD_ITEM_COLUMNS = "food_code,recipe_name,energy_kcal,protein_g,carb_g,fat_g,bowl_g";
+const INGREDIENT_COLUMNS = "item_code,item_name,energy_kcal,protein_g,carb_g,fat_g,bowl_g";
+
+type FoodSource = "recipe" | "ingredient";
 
 function escapeFoodPattern(query: string): string {
   return query.trim().replace(/[%_\\]/g, "");
 }
 
-async function searchFoodItems(query: string, limit = 6): Promise<FoodItem[]> {
+function normalizeIngredient(row: Record<string, unknown>): FoodItem {
+  return {
+    food_code: String(row.item_code ?? ""),
+    recipe_name: String(row.item_name ?? ""),
+    energy_kcal: Number(row.energy_kcal) || 0,
+    protein_g: Number(row.protein_g) || 0,
+    carb_g: Number(row.carb_g) || 0,
+    fat_g: Number(row.fat_g) || 0,
+    bowl_g: row.bowl_g == null ? null : Number(row.bowl_g),
+  };
+}
+
+async function searchFoodItems(query: string, limit = 6, source: FoodSource = "recipe"): Promise<FoodItem[]> {
   if (!supabase) return [];
   const pattern = escapeFoodPattern(query);
   if (pattern.length < 2) return [];
-  const { data, error } = await supabase.from("food_items")
-    .select(FOOD_ITEM_COLUMNS)
-    .ilike("food_name", `%${pattern}%`)
-    .order("food_name")
+  const nameColumn = source === "recipe" ? "recipe_name" : "item_name";
+  const { data, error } = await supabase.from(source === "recipe" ? "food_items" : "food_ingredients")
+    .select(source === "recipe" ? FOOD_ITEM_COLUMNS : INGREDIENT_COLUMNS)
+    .ilike(nameColumn, `%${pattern}%`)
+    .order(nameColumn)
     .limit(limit);
   if (error) return [];
-  return (data ?? []) as FoodItem[];
+  const rows = (data ?? []) as Record<string, unknown>[];
+  return source === "recipe" ? rows as unknown as FoodItem[] : rows.map(normalizeIngredient);
 }
 
 async function matchFoodItem(query: string): Promise<FoodItem | null> {
-  const matches = await searchFoodItems(query, 1);
-  return matches[0] ?? null;
+  if (!supabase || !query.trim()) return null;
+  const { data, error } = await supabase.rpc("match_ingredient", { query: query.trim().slice(0, 200) });
+  if (error || !Array.isArray(data) || !data.length) return null;
+  return normalizeIngredient(data[0] as Record<string, unknown>);
+}
+
+async function matchRecipeName(query: string): Promise<{ recipe_name: string; score: number } | null> {
+  if (!supabase || !query.trim()) return null;
+  const { data, error } = await supabase.rpc("match_recipe", { query: query.trim().slice(0, 200) });
+  if (error || !Array.isArray(data) || !data.length) return null;
+  const row = data[0] as { recipe_name: string; score: number };
+  return { recipe_name: row.recipe_name, score: Number(row.score) };
 }
 
 async function mealItemDraftsFromAnalysis(aiItems: AnalyzedMealItem[]): Promise<MealItemDraft[]> {
@@ -2745,7 +2851,7 @@ async function mealItemDraftsFromAnalysis(aiItems: AnalyzedMealItem[]): Promise<
     if (food) {
       drafts.push({
         id: crypto.randomUUID(),
-        name: food.food_name,
+        name: food.recipe_name,
         food,
         amount: portion,
         unit: "g",
@@ -2772,11 +2878,13 @@ async function mealItemDraftsFromAnalysis(aiItems: AnalyzedMealItem[]): Promise<
   return drafts.length ? drafts : [newMealItemDraft()];
 }
 
-function FoodSearchInput({ value, onChange, onSelect, placeholder }: {
+function FoodSearchInput({ value, onChange, onSelect, placeholder, heading, source = "recipe" }: {
   value: string;
   onChange: (value: string) => void;
   onSelect: (food: FoodItem) => void;
   placeholder?: string;
+  heading?: string;
+  source?: FoodSource;
 }) {
   const [matches, setMatches] = useState<FoodItem[]>([]);
   const [open, setOpen] = useState(false);
@@ -2794,9 +2902,9 @@ function FoodSearchInput({ value, onChange, onSelect, placeholder }: {
       return;
     }
     timer.current = setTimeout(() => {
-      void searchFoodItems(query).then(setMatches);
+      void searchFoodItems(query, 6, source).then(setMatches);
     }, 250);
-  }, [value]);
+  }, [value, source]);
 
   return <span className="food-name-field">
     <input
@@ -2808,7 +2916,7 @@ function FoodSearchInput({ value, onChange, onSelect, placeholder }: {
       onKeyDown={(event) => { if (event.key === "Escape") setOpen(false); }}
     />
     {open && matches.length > 0 && <span className="food-suggest" role="listbox" aria-label="Food database suggestions">
-      <span className="food-suggest-head">Indian food database · per 100 g</span>
+      <span className="food-suggest-head">{heading ?? "Indian food database · per 100 g"}</span>
       {matches.map((food) => <button
         type="button"
         role="option"
@@ -2817,7 +2925,7 @@ function FoodSearchInput({ value, onChange, onSelect, placeholder }: {
         key={food.food_code}
         onMouseDown={(event) => { event.preventDefault(); onSelect(food); setOpen(false); }}
       >
-        <strong>{food.food_name}</strong>
+        <strong>{food.recipe_name}</strong>
         <span>{Math.round(Number(food.energy_kcal))} kcal · P {Math.round(Number(food.protein_g) * 10) / 10}g · C {Math.round(Number(food.carb_g) * 10) / 10}g · F {Math.round(Number(food.fat_g) * 10) / 10}g{food.bowl_g ? ` · bowl ≈${Math.round(Number(food.bowl_g))} g` : ""}</span>
       </button>)}
     </span>}
@@ -2839,6 +2947,8 @@ function MealItemRow({ index, item, onChange, onPickFood, onToggleCustom, onRemo
     <div className="meal-item-top">
       <span className="meal-item-number">{index + 1}</span>
       <FoodSearchInput
+        source="ingredient"
+        heading="IFCT ingredients · per 100 g"
         value={item.name}
         placeholder="Food item name (e.g. Dal, Roti, Paneer)"
         onChange={(name) => onChange({ name })}
