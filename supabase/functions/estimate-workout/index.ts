@@ -36,6 +36,15 @@ Deno.serve(async (request: Request) => {
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError || !user) return respond({ error: "Sign in before estimating a workout." }, 401);
 
+  const { data: profile } = await supabase
+    .from("profiles")
+    .select("plan")
+    .eq("id", user.id)
+    .maybeSingle();
+  if (profile?.plan !== "pro" && profile?.plan !== "max") {
+    return respond({ error: "Workout estimates require a Pro or Max plan.", code: "plan_required" }, 402);
+  }
+
   let payload: unknown;
   try {
     payload = await request.json();

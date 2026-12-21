@@ -8,6 +8,15 @@ The profile and progress page lets users edit personal health details, choose th
 
 A floating **Fuel coach** chat button opens an assistant scoped to nutrition, macros, workouts, recovery, and general wellness. The `coach-chat` Edge Function enforces that scope server-side and politely redirects off-topic questions; it uses the same server-side `OPENAI_API_KEY` as the other functions and is unavailable in demo mode.
 
+### Plans and subscriptions
+
+Accounts have a plan stored on `profiles.plan`: `free`, `pro`, or `max`. Manual meal/activity logging works on every plan. Paid features are gated in the app and enforced server-side:
+
+- **Pro** (₹200/month): AI meal-photo analysis, food/recipe suggestion dropdowns and meal-name autofill, Fuel coach chat, AI workout estimates.
+- **Max** (₹500/month): everything in Pro plus dietitian progress sharing.
+
+Billing uses Razorpay subscriptions. The `razorpay-checkout` Edge Function creates a Razorpay subscription and returns its ID + key for the browser checkout; `razorpay-webhook` verifies the `X-Razorpay-Signature` HMAC, updates `subscriptions` and `profiles.plan`, and revokes `dietitian_assignments` when the plan drops below Max; `razorpay-sync` reconciles plan state right after checkout completes. If a subscription lapses, the webhook downgrades the profile only when no other active subscription remains.
+
 ## Run locally
 
 ```powershell
@@ -23,6 +32,7 @@ Without Supabase credentials the app runs in **demo mode**. Demo meals and targe
 2. Run [`supabase/schema.sql`](./supabase/schema.sql) in the Supabase SQL editor. It creates row-level security policies, a private photo bucket and a scheduled cleanup job. A database trigger sets each meal's expiry to three days after creation; the cleanup job deletes expired meal/activity rows, weight check-ins, and photo objects. The profile table stores health details and selected dashboard/day modes.
 3. In the Supabase Dashboard, open **Edge Functions** and create `analyze-meal`, `estimate-workout`, and `coach-chat` using the dashboard editor. Paste in [`supabase/functions/analyze-meal/index.ts`](./supabase/functions/analyze-meal/index.ts), [`supabase/functions/estimate-workout/index.ts`](./supabase/functions/estimate-workout/index.ts), and [`supabase/functions/coach-chat/index.ts`](./supabase/functions/coach-chat/index.ts), respectively. Disable each function's **Verify JWT** gateway option so browser `OPTIONS` preflights reach the function; each handler verifies the user's JWT itself.
 4. In the dashboard's **Edge Function Secrets**, add `OPENAI_API_KEY` with your OpenAI API key. Keep this key server-side; do not put it in `.env.local` or any `VITE_` variable.
+5. For paid plans, run [`supabase/migrations/20261221_subscriptions.sql`](./supabase/migrations/20261221_subscriptions.sql) in the SQL Editor, then create the `razorpay-checkout`, `razorpay-webhook`, and `razorpay-sync` Edge Functions from [`supabase/functions/`](./supabase/functions/). In Edge Function Secrets add `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` (from the Razorpay dashboard), and `RAZORPAY_WEBHOOK_SECRET` (the secret you configure on the webhook in Razorpay → Settings → Webhooks, pointing at the `razorpay-webhook` function URL). Set each function's webhook endpoint secret accordingly; `razorpay-webhook` verifies signatures itself, so leave **Verify JWT** off for it and `razorpay-checkout`/`razorpay-sync` keep JWT verification on (they check the user session).
 
 The `analyze-meal` Edge Function checks the authenticated user, accesses only that user's private uploaded image, and requests a structured nutrition estimate. The `estimate-workout` Edge Function checks the authenticated user and requests an approximate strength-session calorie estimate based on exercise names, sets, reps, lifted weight, duration, and optional body weight. Both use the server-side provider key. Estimates are approximate; check portions and food labels when accuracy matters, and don't treat exercise estimates as precise measurements.
 

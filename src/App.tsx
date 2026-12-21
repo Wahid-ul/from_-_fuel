@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { ChangeEvent, FormEvent, ReactNode } from "react";
 import {
   Activity as ActivityIcon, ArrowRight, ArrowUpRight, Bell, Bike, BedDouble,
-  Camera, Check, CheckCircle2, CircleHelp, Clock3, Dumbbell, FileText, Flame, Footprints, Heart, Home, Leaf, LogOut, MessageCircle, Plus,
+  Camera, Check, CheckCircle2, CircleHelp, Clock3, Dumbbell, FileText, Flame, Footprints, Heart, Home, Leaf, Lock, LogOut, MessageCircle, Plus,
   Menu, Salad, Search, Send, Settings2, ShieldCheck, Sparkles, Upload, UserRound, Users, X,
 } from "lucide-react";
 import { supabase } from "./lib/supabase";
@@ -104,6 +104,8 @@ type FoodItem = {
   fat_g: number;
   bowl_g: number | null;
 };
+type Plan = "free" | "pro" | "max";
+
 type HealthProfile = {
   fullName: string;
   dateOfBirth: string;
@@ -255,6 +257,21 @@ async function functionErrorMessage(error: unknown, fallback = "Could not analyz
   return error instanceof Error ? error.message : fallback;
 }
 
+function loadRazorpayScript(): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if ("Razorpay" in window) {
+      resolve();
+      return;
+    }
+    const script = document.createElement("script");
+    script.src = "https://checkout.razorpay.com/v1/checkout.js";
+    script.async = true;
+    script.onload = () => resolve();
+    script.onerror = () => reject(new Error("Could not load the payment gateway. Check your connection."));
+    document.body.appendChild(script);
+  });
+}
+
 function App() {
   const [tab, setTab] = useState<Tab>("overview");
   const isAdminRoute = window.location.pathname.replace(/\/+$/, "") === "/admin";
@@ -275,6 +292,8 @@ function App() {
   const [activityMode, setActivityMode] = useState<ActivityMode>("gym");
   const [experienceMode, setExperienceMode] = useState<ExperienceMode>("training");
   const [healthProfile, setHealthProfile] = useState<HealthProfile>(emptyHealthProfile);
+  const [plan, setPlan] = useState<Plan>("free");
+  const [planBusy, setPlanBusy] = useState<Plan | null>(null);
   const [progressDays, setProgressDays] = useState<ProgressDay[]>(() => recentDateKeys().map(emptyProgressDay));
   const [progressLoading, setProgressLoading] = useState(false);
   const [progressError, setProgressError] = useState("");
@@ -427,7 +446,7 @@ function App() {
           .gte("created_at", startOfDay.toISOString()).order("created_at", { ascending: true }),
         supabase!.from("activity_logs").select("id,activity_type,duration_minutes,calories_burned,workout_details,created_at")
           .gte("created_at", startOfDay.toISOString()).order("created_at", { ascending: true }),
-        supabase!.from("profiles").select("username,full_name,date_of_birth,height_cm,weight_kg,activity_level,fitness_goal,activity_mode,experience_mode,calories,protein,carbs,fat")
+        supabase!.from("profiles").select("username,full_name,date_of_birth,height_cm,weight_kg,activity_level,fitness_goal,activity_mode,experience_mode,calories,protein,carbs,fat,plan")
           .eq("id", session!.userId).maybeSingle(),
       ]);
       if (!active) return;
@@ -460,6 +479,7 @@ function App() {
       }
       if (profileResult.error) setToast(`Could not load your profile: ${profileResult.error.message}`);
       else if (profileResult.data) {
+        setPlan(profileResult.data.plan === "pro" || profileResult.data.plan === "max" ? profileResult.data.plan : "free");
         setGoals({
           calories: profileResult.data.calories,
           protein: profileResult.data.protein,
@@ -503,6 +523,8 @@ function App() {
   }, [session]);
   useEffect(() => {
     if (!session || !supabase) {
+      setPlan("free");
+      setPlanBusy(null);
       setPortalRoles([]);
       setDietitianApplication(null);
       setDietitianDirectory([]);
@@ -1121,6 +1143,53 @@ function App() {
     return { caloriesBurned: data.caloriesBurned, note: data.note };
   }
 
+  async function startCheckout(target: Exclude<Plan, "free">) {
+    if (!supabase || !session || planBusy) return;
+    setPlanBusy(target);
+    try {
+      const { data, error } = await supabase.functions.invoke("razorpay-checkout", { body: { plan: target } });
+      if (error) throw new Error(await functionErrorMessage(error, "Could not start checkout."));
+      if (!data || typeof data.subscriptionId !== "string" || typeof data.keyId !== "string") {
+        throw new Error("Checkout returned an incomplete response.");
+      }
+      await loadRazorpayScript();
+      const RazorpayCheckout = (window as unknown as { Razorpay: new (options: Record<string, unknown>) => { open: () => void } }).Razorpay;
+      const checkout = new RazorpayCheckout({
+        key: data.keyId,
+        subscription_id: data.subscriptionId,
+        name: "Form & Fuel",
+        description: data.description ?? `${target === "pro" ? "Pro" : "Max"} plan - billed monthly`,
+        theme: { color: "#2f6b45" },
+        handler: () => {
+          void (async () => {
+            try {
+              const { data: sync, error: syncError } = await supabase!.functions.invoke("razorpay-sync", {
+                body: { subscriptionId: data.subscriptionId },
+              });
+              if (syncError) throw syncError;
+              if (sync && (sync.plan === "pro" || sync.plan === "max")) {
+                setPlan(sync.plan);
+                setToast(sync.status === "active"
+                  ? `Welcome to Form & Fuel ${sync.plan === "pro" ? "Pro" : "Max"}!`
+                  : "Payment received - your plan activates once billing confirms.");
+              } else {
+                setToast("Payment received - your plan activates shortly.");
+              }
+            } catch {
+              setToast("Payment received - your plan activates shortly.");
+            }
+          })();
+        },
+        modal: { ondismiss: () => setToast("Checkout cancelled.") },
+      });
+      checkout.open();
+    } catch (checkoutError) {
+      setToast(checkoutError instanceof Error ? checkoutError.message : "Could not start checkout.");
+    } finally {
+      setPlanBusy(null);
+    }
+  }
+
   async function saveWorkout(exercises: WorkoutExercise[], estimate: WorkoutEstimate) {
     const durationMinutes = exercises.reduce((sum, exercise) => sum + exercise.durationMinutes, 0);
     await addActivity({
@@ -1276,6 +1345,9 @@ function App() {
             onSaveWeight={saveWeightCheckin}
             onChangeMode={changeExperienceMode}
             onSignOut={signOut}
+            plan={plan}
+            planBusy={planBusy}
+            onUpgrade={startCheckout}
           /> : tab === "notifications" ? <NotificationsPage notifications={notifications} loading={notificationsLoading} error={notificationsError} onMarkRead={markNotificationRead} /> : tab === "dietitian" ? <DietitianPortalPage
             roles={portalRoles}
             applications={dietitianApplications}
@@ -1401,6 +1473,7 @@ function App() {
         }
       }} />
       {showMealForm && <MealModal
+        plan={plan}
         onClose={() => setShowMealForm(false)}
         onSave={addManualMeal}
         onAnalyzePhoto={uploadAndAnalyzePhoto}
@@ -1419,7 +1492,7 @@ function App() {
         onSkip={finishTour}
         onNext={() => tourStep === featureTourStepsFor(experienceMode).length - 1 ? finishTour() : setTourStep(tourStep + 1)}
       />}
-      <CoachChat userId={session?.userId ?? null} context={coachContext} available={Boolean(supabase && session)} />
+      <CoachChat userId={session?.userId ?? null} context={coachContext} available={Boolean(supabase && session)} plan={plan} />
       {toast && <div className="toast"><span className="toast-check"><Check size={14} /></span>{toast}<button aria-label="Dismiss notification" onClick={() => setToast("")}><X size={15} /></button></div>}
     </div>
   );
@@ -1432,7 +1505,7 @@ const coachSuggestions = [
   "What does net calories mean?",
 ];
 
-function CoachChat({ userId, context, available }: { userId: string | null; context: string; available: boolean }) {
+function CoachChat({ userId, context, available, plan }: { userId: string | null; context: string; available: boolean; plan: Plan }) {
   const storageKey = `formfuel-chat:${userId ?? "guest"}`;
   const [open, setOpen] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>(() => readStored(storageKey, [] as ChatMessage[]));
@@ -1458,9 +1531,11 @@ function CoachChat({ userId, context, available }: { userId: string | null; cont
     if (list) list.scrollTop = list.scrollHeight;
   }, [messages, sending, open]);
 
+  const locked = available && plan === "free";
+
   async function send(text: string) {
     const content = text.trim();
-    if (!content || sending) return;
+    if (!content || sending || locked) return;
     const nextMessages = [...messages, { role: "user" as const, content }];
     setMessages(nextMessages);
     setInput("");
@@ -1497,6 +1572,11 @@ function CoachChat({ userId, context, available }: { userId: string | null; cont
         </div>
         <button className="icon-button" aria-label="Close coach" onClick={() => setOpen(false)}><X size={17} /></button>
       </header>
+      {locked ? <div className="coach-locked">
+        <Sparkles size={22} />
+        <strong>Fuel coach is a Pro feature</strong>
+        <p>Get personalized nutrition and workout guidance. Upgrade to Pro or Max in Profile &amp; progress.</p>
+      </div> : <>
       <div className="coach-messages" ref={listRef}>
         {messages.length === 0 && <div className="coach-message assistant">
           Hi! I can help with meals, macros, calorie balance, workouts, recovery, and healthy habits. What would you like to know?
@@ -1519,6 +1599,7 @@ function CoachChat({ userId, context, available }: { userId: string | null; cont
         <button type="submit" aria-label="Send message" disabled={sending || !input.trim()}><Send size={15} /></button>
       </form>
       <p className="coach-disclaimer">General wellness guidance only — not medical advice.</p>
+      </>}
     </section>}
     <button
       className={`coach-fab ${open ? "open" : ""}`}
@@ -1541,7 +1622,7 @@ function Brand() {
   </div>;
 }
 
-function ProfilePage({ email, profile, progressDays, progressLoading, progressError, experienceMode, goals, dietitianApplication, dietitianDirectory, sharedDietitianId, portalRoles, portalLoading, portalError, onRequestDietitianAccess, onShareWithDietitian, onRevokeDietitianSharing, onSaveProfile, onSaveWeight, onChangeMode, onSignOut }: {
+function ProfilePage({ email, profile, progressDays, progressLoading, progressError, experienceMode, goals, dietitianApplication, dietitianDirectory, sharedDietitianId, portalRoles, portalLoading, portalError, onRequestDietitianAccess, onShareWithDietitian, onRevokeDietitianSharing, onSaveProfile, onSaveWeight, onChangeMode, onSignOut, plan, planBusy, onUpgrade }: {
   email: string;
   profile: HealthProfile;
   progressDays: ProgressDay[];
@@ -1562,6 +1643,9 @@ function ProfilePage({ email, profile, progressDays, progressLoading, progressEr
   onSaveWeight: (weight: number) => Promise<boolean>;
   onChangeMode: (mode: ExperienceMode) => Promise<boolean>;
   onSignOut: () => void;
+  plan: Plan;
+  planBusy: Plan | null;
+  onUpgrade: (plan: Exclude<Plan, "free">) => Promise<void> | void;
 }) {
   const [form, setForm] = useState(profile);
   const [weightInput, setWeightInput] = useState(profile.weightKg?.toString() ?? "");
@@ -1729,6 +1813,44 @@ function ProfilePage({ email, profile, progressDays, progressLoading, progressEr
       </section>
     </div>
 
+    <section className="card subscription-card">
+      <div className="section-heading">
+        <div><div className="section-kicker">SUBSCRIPTION</div><h2>{plan === "free" ? "Free plan" : plan === "pro" ? "Pro plan" : "Max plan"}</h2></div>
+        <span className="soft-badge">{plan === "free" ? "Free" : plan === "pro" ? "Pro" : "Max"}</span>
+      </div>
+      {plan === "free" ? <>
+        <p className="subscription-intro">Unlock AI-powered tracking and professional guidance.</p>
+        <div className="subscription-plans">
+          <div className="subscription-plan">
+            <strong>Pro · ₹200<span>/month</span></strong>
+            <ul>
+              <li>AI meal photo analysis</li>
+              <li>Food &amp; recipe database suggestions</li>
+              <li>Fuel coach chat</li>
+              <li>AI workout estimates</li>
+            </ul>
+            <button type="button" className="button button-outline" disabled={planBusy !== null} onClick={() => void onUpgrade("pro")}>
+              {planBusy === "pro" ? "Opening checkout..." : "Go Pro"}
+            </button>
+          </div>
+          <div className="subscription-plan subscription-plan-featured">
+            <strong>Max · ₹500<span>/month</span></strong>
+            <ul>
+              <li>Everything in Pro</li>
+              <li>Dietitian progress review</li>
+              <li>Share progress with your dietitian</li>
+            </ul>
+            <button type="button" className="button button-dark" disabled={planBusy !== null} onClick={() => void onUpgrade("max")}>
+              {planBusy === "max" ? "Opening checkout..." : "Go Max"}
+            </button>
+          </div>
+        </div>
+        <p className="subscription-note">Secure payments via Razorpay. Cancel anytime.</p>
+      </> : <p className="subscription-active">
+        You are on the <strong>{plan === "pro" ? "Pro" : "Max"}</strong> plan. Billing is managed through Razorpay — contact support to change or cancel your subscription.
+      </p>}
+    </section>
+
     <section className="portal-settings-grid">
       <section className="card portal-settings-card">
         <div className="section-kicker">DIETITIAN ACCESS</div>
@@ -1759,7 +1881,7 @@ function ProfilePage({ email, profile, progressDays, progressLoading, progressEr
         <div className="section-kicker">PROGRESS SHARING</div>
         <h2>Choose your dietitian</h2>
         <p>Only your selected, owner-approved dietitian can view your health profile and recent meal, movement, and weight progress. You can revoke access at any time.</p>
-        {portalLoading ? <div className="portal-muted">Loading approved dietitians...</div> : dietitianDirectory.length ? <form className="portal-share-form" onSubmit={(event) => void submitDietitianSharing(event)}>
+        {plan !== "max" ? <div className="portal-muted">Dietitian progress sharing requires the <strong>Max plan</strong>. Upgrade above to share your progress with a dietitian.</div> : portalLoading ? <div className="portal-muted">Loading approved dietitians...</div> : dietitianDirectory.length ? <form className="portal-share-form" onSubmit={(event) => void submitDietitianSharing(event)}>
           <label className="form-label">Approved dietitian
             <select value={selectedDietitian} required onChange={(event) => setSelectedDietitian(event.target.value)}>
               <option value="" disabled>Select a dietitian</option>
@@ -2443,11 +2565,13 @@ function ActivityModal({ initialType = "walking", onClose, onSave }: {
 }
 
 function MealModal({
+  plan,
   onClose,
   onSave,
   onAnalyzePhoto,
   onDiscardPhoto,
 }: {
+  plan: Plan;
   onClose: () => void;
   onSave: (meal: Omit<Meal, "id" | "time" | "expiresAt"> & { name: string }) => Promise<void>;
   onAnalyzePhoto: (file: File) => Promise<AnalyzedMealPhoto>;
@@ -2510,6 +2634,10 @@ function MealModal({
   }
 
   async function fillItemsFromMealName(mealName: string) {
+    if (plan === "free") {
+      setNotice("Food suggestions require a Pro or Max plan.");
+      return;
+    }
     const tokens = mealName.toLowerCase().split(/[^a-zA-Z]+/).filter((token) => token.length >= 3).slice(0, 4);
     if (!tokens.length) {
       setNotice("Enter a meal name to find matching foods.");
@@ -2688,7 +2816,10 @@ function MealModal({
   return <Modal title="Log a meal" onClose={close} className="meal-modal">
     <p className="modal-intro">Name your meal, add each food with its portion, or upload a photo for an AI estimate.</p>
     <form onSubmit={submit}>
-      <div className="meal-photo-tool">
+      {plan === "free" ? <div className="meal-photo-locked">
+        <span className="photo-prompt-icon"><Camera size={17} /></span>
+        <span><strong>Photo estimates are a Pro feature</strong><small>Upgrade to Pro or Max in Profile &amp; progress to analyze meal photos.</small></span>
+      </div> : <div className="meal-photo-tool">
         <input ref={photoInput} type="file" accept="image/jpeg,image/png,image/webp" className="visually-hidden" onChange={selectPhoto} />
         {photoPreview && <img className="meal-photo-preview" src={photoPreview} alt="Selected meal for nutrition estimate" />}
         <div className="meal-photo-copy">
@@ -2701,11 +2832,12 @@ function MealModal({
         {Capacitor.isNativePlatform() && <button type="button" className="button button-outline meal-photo-button" onClick={() => void takePhoto()} disabled={analyzing || saving}>
           <Camera size={15} /> Take photo
         </button>}
-      </div>
+      </div>}
       {notice && <div className="auth-notice" role="status">{notice}</div>}
       <label className="form-label">Meal name
         <FoodSearchInput
           heading="Recipe suggestions"
+          locked={plan === "free"}
           placeholder="e.g. Sunday lunch"
           value={form.name}
           onChange={(name) => setForm({ name })}
@@ -2714,7 +2846,7 @@ function MealModal({
             void fillItemsFromMealName(food.recipe_name);
           }}
         />
-        {form.name.trim() && <button type="button" className="text-button meal-fill-button" onClick={() => void fillItemsFromMealName(form.name)}><Search size={13} /> Find matching foods</button>}
+        {plan !== "free" && form.name.trim() && <button type="button" className="text-button meal-fill-button" onClick={() => void fillItemsFromMealName(form.name)}><Search size={13} /> Find matching foods</button>}
       </label>
       <div className="meal-items">
         <div className="meal-items-heading"><span className="section-kicker">FOOD ITEMS</span><button type="button" className="text-button" onClick={() => setItems((previous) => [...previous, newMealItemDraft()])}><Plus size={14} /> Add food</button></div>
@@ -2725,6 +2857,7 @@ function MealModal({
           onChange={(patch) => updateItem(item.id, patch)}
           onPickFood={(food) => pickFoodForItem(item.id, food)}
           onToggleCustom={() => toggleCustomMacros(item.id)}
+          locked={plan === "free"}
           onRemove={() => setItems((previous) => previous.length > 1 ? previous.filter((entry) => entry.id !== item.id) : previous)}
         />)}
       </div>
@@ -2878,13 +3011,14 @@ async function mealItemDraftsFromAnalysis(aiItems: AnalyzedMealItem[]): Promise<
   return drafts.length ? drafts : [newMealItemDraft()];
 }
 
-function FoodSearchInput({ value, onChange, onSelect, placeholder, heading, source = "recipe" }: {
+function FoodSearchInput({ value, onChange, onSelect, placeholder, heading, source = "recipe", locked = false }: {
   value: string;
   onChange: (value: string) => void;
   onSelect: (food: FoodItem) => void;
   placeholder?: string;
   heading?: string;
   source?: FoodSource;
+  locked?: boolean;
 }) {
   const [matches, setMatches] = useState<FoodItem[]>([]);
   const [open, setOpen] = useState(false);
@@ -2897,14 +3031,14 @@ function FoodSearchInput({ value, onChange, onSelect, placeholder, heading, sour
   useEffect(() => {
     if (timer.current) clearTimeout(timer.current);
     const query = value.trim();
-    if (!supabase || query.length < 2) {
+    if (!supabase || locked || query.length < 2) {
       setMatches([]);
       return;
     }
     timer.current = setTimeout(() => {
       void searchFoodItems(query, 6, source).then(setMatches);
     }, 250);
-  }, [value, source]);
+  }, [value, source, locked]);
 
   return <span className="food-name-field">
     <input
@@ -2915,6 +3049,7 @@ function FoodSearchInput({ value, onChange, onSelect, placeholder, heading, sour
       onBlur={() => window.setTimeout(() => setOpen(false), 150)}
       onKeyDown={(event) => { if (event.key === "Escape") setOpen(false); }}
     />
+    {locked && <span className="food-search-lock" title="Food suggestions require a Pro or Max plan"><Lock size={11} /> Pro</span>}
     {open && matches.length > 0 && <span className="food-suggest" role="listbox" aria-label="Food database suggestions">
       <span className="food-suggest-head">{heading ?? "Indian food database · per 100 g"}</span>
       {matches.map((food) => <button
@@ -2932,13 +3067,14 @@ function FoodSearchInput({ value, onChange, onSelect, placeholder, heading, sour
   </span>;
 }
 
-function MealItemRow({ index, item, onChange, onPickFood, onToggleCustom, onRemove }: {
+function MealItemRow({ index, item, onChange, onPickFood, onToggleCustom, onRemove, locked }: {
   index: number;
   item: MealItemDraft;
   onChange: (patch: Partial<MealItemDraft>) => void;
   onPickFood: (food: FoodItem) => void;
   onToggleCustom: () => void;
   onRemove: () => void;
+  locked?: boolean;
 }) {
   const macros = mealItemMacros(item);
   const grams = mealItemGrams(item);
@@ -2949,6 +3085,7 @@ function MealItemRow({ index, item, onChange, onPickFood, onToggleCustom, onRemo
       <FoodSearchInput
         source="ingredient"
         heading="IFCT ingredients · per 100 g"
+        locked={locked}
         value={item.name}
         placeholder="Food item name (e.g. Dal, Roti, Paneer)"
         onChange={(name) => onChange({ name })}

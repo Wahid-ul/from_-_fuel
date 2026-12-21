@@ -8,6 +8,7 @@
 - **Health & fitness data**: weight check-ins, fitness goals, meal logs, activity logs, nutrition targets
 - **Photos**: meal photos you choose to upload for AI nutrition analysis
 - **Chat data**: messages you send to the Fuel coach
+- **Subscription data**: plan (free/pro/max) and Razorpay subscription ID/status (no card details — Razorpay hosts checkout)
 - **Usage data**: app interactions needed for core functionality
 
 ## How we use it
@@ -22,7 +23,7 @@ Progress (profile, meals, activity, weight) is visible to a dietitian **only** i
 ## Third parties
 - **Supabase** — authentication, database, edge functions (hosting)
 - **OpenAI** — meal photo analysis and coach chat (via our edge functions; we do not send your data to other AI providers)
-- **Razorpay** *(planned, not yet active)* — payments, if subscriptions are introduced
+- **Razorpay** — subscription payments (we never see or store your card details; Razorpay handles checkout and billing)
 
 ## What we do NOT do
 - Sell your data

@@ -39,6 +39,15 @@ Deno.serve(async (request: Request) => {
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError || !user) return respond({ error: "Sign in before chatting with the coach." }, 401);
 
+  const { data: profile } = await supabase
+    .from("profiles")
+    .select("plan")
+    .eq("id", user.id)
+    .maybeSingle();
+  if (profile?.plan !== "pro" && profile?.plan !== "max") {
+    return respond({ error: "The Fuel coach requires a Pro or Max plan.", code: "plan_required" }, 402);
+  }
+
   let payload: unknown;
   try {
     payload = await request.json();

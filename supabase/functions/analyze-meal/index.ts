@@ -27,6 +27,15 @@ Deno.serve(async (request: Request) => {
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError || !user) return respond({ error: "Sign in before analyzing a meal photo." }, 401);
 
+  const { data: profile } = await supabase
+    .from("profiles")
+    .select("plan")
+    .eq("id", user.id)
+    .maybeSingle();
+  if (profile?.plan !== "pro" && profile?.plan !== "max") {
+    return respond({ error: "Meal photo analysis requires a Pro or Max plan.", code: "plan_required" }, 402);
+  }
+
   let imagePath: unknown;
   try {
     ({ imagePath } = await request.json());
