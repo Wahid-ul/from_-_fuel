@@ -1,0 +1,191 @@
+.page-heading { display: flex; align-items: flex-end; justify-content: space-between; margin: 0 0 26px; }
+.page-heading > div { min-width: 0; }
+.eyebrow,.section-kicker { color: #99a298; font-size: 9px; line-height: 1.5; font-weight: 700; letter-spacing: 1.35px; }
+.page-heading h1 { margin: 6px 0 5px; color: #28332d; font: 700 25px "Manrope", sans-serif; letter-spacing: -.8px; overflow-wrap: anywhere; }
+.page-heading p { margin: 0; color: #89928b; font-size: 11px; }
+.heading-actions { display: flex; align-items: center; gap: 8px; padding-bottom: 2px; }
+.activity-mode-switch { height: 35px; padding: 3px; display: inline-flex; align-items: center; gap: 2px; border: 1px solid #e5e9e3; border-radius: 8px; background: #fff; }
+.activity-mode-switch button { height: 27px; padding: 0 8px; display: inline-flex; align-items: center; gap: 5px; border: 0; border-radius: 6px; color: #839087; background: transparent; font-size: 9px; font-weight: 600; white-space: nowrap; }
+.activity-mode-switch button:hover { color: #4f6650; background: #f7f8f6; }
+.activity-mode-switch button.selected { color: #4e7149; background: #edf3e9; }
+.button { min-height: 35px; padding: 0 12px; display: inline-flex; justify-content: center; align-items: center; gap: 7px; border-radius: 7px; font-size: 10px; font-weight: 700; transition: background .18s, transform .18s; white-space: nowrap; }
+.button:active { transform: translateY(1px); }
+.button-outline { border: 1px solid #e3e7e1; color: #59645b; background: #fff; }
+.button-outline:hover { background: #f7f8f6; }
+.button-dark { border: 1px solid #5b8056; color: #fff; background: #5e8258; }
+.button-dark:hover { border-color: #4b7046; background: #4b7046; }
+.button-complete { border: 1px solid #dfe9dc; color: #567d50; background: #f0f6ed; }
+.overview-grid { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(270px, .94fr); align-items: start; gap: 20px; }
+.primary-column,.right-column { min-width: 0; display: grid; gap: 17px; }
+.card { border: 1px solid #e9ece7; border-radius: 10px; background: #fff; box-shadow: 0 2px 7px rgba(37,49,38,.018); }
+.calorie-card { padding: 19px 21px 14px; }
+.card-title-row,.section-heading { display: flex; justify-content: space-between; align-items: center; }
+.card-title-row h2,.section-heading h2,.balance-card h2,.workout-card h2,.training-body h2 { margin: 3px 0 0; color: #29332d; font: 700 15px "Manrope",sans-serif; letter-spacing: -.25px; }
+.soft-badge { height: 25px; padding: 0 8px; display: inline-flex; align-items: center; gap: 5px; color: #788b72; border-radius: 6px; background: #f2f6ef; font-size: 9px; font-weight: 600; }
+.calorie-overview { display: flex; justify-content: space-between; align-items: center; margin: 19px 0 12px; }
+.calorie-number { display: flex; align-items: baseline; gap: 8px; }
+.calorie-number strong { color: #28332d; font: 700 31px "Manrope",sans-serif; letter-spacing: -1.3px; }
+.calorie-number span { color: #929a93; font-size: 10px; }
+.calorie-rest { display: flex; align-items: center; gap: 8px; }
+.calorie-rest > span:last-child { display: grid; gap: 2px; }
+.calorie-rest strong { color: #47574a; font-size: 12px; font-weight: 700; }
+.calorie-rest small { color: #9aa29a; font-size: 9px; }
+.progress-ring { position: relative; width: 33px; height: 33px; display: grid; place-items: center; color: #729269; }
+.progress-ring svg { position: absolute; inset: 0; width: 33px; height: 33px; transform: rotate(-90deg); }
+.progress-ring circle { fill: none; stroke: #edf1eb; stroke-width: 3; }
+.progress-ring circle.ring-value { stroke: #73966a; stroke-linecap: round; }
+.progress-ring > svg + svg { display: none; }
+.progress-ring > svg ~ * { position: relative; }
+.progress-ring > svg + * { z-index: 1; }
+.calorie-track,.macro-track,.balance-track { overflow: hidden; height: 7px; border-radius: 10px; background: #eef1ed; }
+.calorie-track > span { display: block; height: 100%; border-radius: 10px; background: #789c70; transition: width .35s ease; }
+.track-caption { display: flex; justify-content: space-between; margin-top: 7px; color: #a1a9a2; font-size: 9px; }
+.track-caption strong { color: #68746a; font-weight: 700; }
+.calorie-footer { display: flex; gap: 18px; padding-top: 12px; margin-top: 13px; border-top: 1px solid #eff1ee; }
+.calorie-footer > span { display: flex; align-items: center; gap: 5px; color: #919991; font-size: 9px; }
+.calorie-footer strong { color: #657067; font-weight: 700; }
+.mini-dot { width: 6px; height: 6px; display: inline-block; border-radius: 50%; }
+.eaten-dot { background: #79996f; }.remaining-dot { background: #dce3d8; }
+.macro-section { display: grid; gap: 10px; }
+.section-heading { min-height: 32px; }
+.section-heading h2 { margin-top: 3px; }
+.text-button { padding: 4px 0; display: inline-flex; align-items: center; gap: 5px; border: 0; color: #64845c; background: transparent; font-size: 10px; font-weight: 700; white-space: nowrap; }
+.text-button:hover { color: #41623b; }
+.macro-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 10px; }
+.macro-card { min-width: 0; padding: 13px 13px 11px; }
+.macro-card-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 9px; }
+.macro-icon { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 8px; }
+.protein-icon { color: #5a8657; background: #eff5ed; }.carb-icon { color: #c18756; background: #fbf3eb; }.fat-icon { color: #8b79ac; background: #f4f0f8; }
+.macro-percent { font-size: 9px; font-weight: 700; }
+.green-text { color: #62865c; }.orange-text { color: #bd895d; }.purple-text { color: #8c7aab; }
+.macro-label { margin-bottom: 4px; color: #859087; font-size: 10px; font-weight: 600; }
+.macro-amount { color: #a0a8a1; font-size: 9px; }
+.macro-amount strong { color: #37433a; font: 700 18px "Manrope",sans-serif; letter-spacing: -.45px; }
+.macro-track { height: 4px; margin: 10px 0 7px; background: #eff1ee; }
+.macro-track > span { height: 100%; display: block; border-radius: 6px; transition: width .35s ease; }
+.green-track > span { background: #7b9b70; }.orange-track > span { background: #d5a77f; }.purple-track > span { background: #a99ac2; }
+.macro-remaining { display: flex; align-items: center; gap: 3px; color: #a0a8a1; font-size: 8px; }
+.macro-remaining strong { color: #72816f; font-weight: 700; }
+.meals-card { padding: 17px 18px 0; }
+.meals-heading { margin-bottom: 9px; }
+.count-pill { padding: 2px 6px; margin-left: 3px; border-radius: 5px; color: #7b887b; background: #f1f4ef; font: 600 9px "DM Sans",sans-serif; vertical-align: 2px; }
+.meal-list { display: grid; }
+.meal-row { min-height: 61px; display: flex; align-items: center; gap: 10px; border-bottom: 1px solid #f0f2ef; }
+.meal-thumb { width: 34px; height: 34px; display: grid; place-items: center; flex: 0 0 auto; border-radius: 9px; color: #6d8d62; background: #eff4eb; }
+.meal-row:nth-child(2) .meal-thumb { color: #b3875d; background: #f8f2e9; }
+.meal-row:nth-child(3) .meal-thumb { color: #8178a5; background: #f3f0f8; }
+.meal-name { display: grid; gap: 4px; min-width: 0; }
+.meal-name strong { overflow: hidden; max-width: 175px; color: #4c574f; font-size: 10px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+.meal-name span { display: flex; align-items: center; gap: 4px; color: #a0a8a1; font-size: 8px; }
+.meal-name span .estimate-badge { padding: 2px 4px; border-radius: 4px; color: #8d795f; background: #f7f1e7; font-size: 7px; font-style: normal; }
+.meal-macros { display: grid; gap: 4px; margin-left: auto; text-align: right; white-space: nowrap; }
+.meal-macros strong { color: #5c695d; font-size: 10px; }
+.meal-macros strong small { color: #9ba39c; font-size: 8px; font-weight: 500; }
+.meal-macros > span { display: flex; align-items: center; gap: 4px; color: #909991; font-size: 8px; }
+.meal-macros i { width: 2px; height: 2px; display: inline-block; border-radius: 50%; background: #b7beb8; }
+.meal-more { width: 24px; height: 24px; display: grid; place-items: center; margin-left: 0; border: 0; border-radius: 6px; color: #a8afa9; background: transparent; }
+.meal-more:hover { color: #62845c; background: #f3f6f1; }
+.empty-meals { min-height: 90px; display: flex; align-items: center; justify-content: center; gap: 10px; color: #9ba39c; font-size: 10px; }
+.photo-prompt { min-height: 56px; display: flex; align-items: center; gap: 9px; margin: 8px -18px 0; padding: 10px 17px; border-radius: 0 0 10px 10px; background: #f8faf6; }
+.photo-prompt-icon { width: 28px; height: 28px; display: grid; flex: 0 0 auto; place-items: center; border-radius: 8px; color: #719066; background: #edf3e9; }
+.photo-prompt > span:nth-child(2) { min-width: 0; display: grid; gap: 3px; }
+.photo-prompt strong { color: #5a675b; font-size: 9px; }
+.photo-prompt small { color: #9ba39b; font-size: 8px; }
+.photo-prompt button { min-height: 29px; display: flex; align-items: center; gap: 5px; padding: 0 8px; margin-left: auto; border: 1px solid #e4e9e1; border-radius: 6px; color: #607d58; background: #fff; font-size: 9px; font-weight: 700; white-space: nowrap; }
+.photo-prompt button:hover { border-color: #cfdcc9; background: #f5f8f2; }
+
+.balance-card { padding: 19px 18px 16px; }
+.balance-card h2 { margin-top: 5px; }
+.balance-intro { margin: 5px 0 18px; color: #959d96; font-size: 9px; line-height: 1.5; }
+.balance-row { margin-bottom: 14px; }
+.balance-label { display: flex; justify-content: space-between; margin-bottom: 6px; color: #778178; font-size: 9px; }
+.balance-label strong { color: #58655a; font-size: 9px; }
+.balance-label strong small { color: #a0a8a1; font-size: 8px; font-weight: 500; }
+.balance-track { height: 5px; }
+.balance-track span { display: block; height: 100%; border-radius: 6px; transition: width .35s; }
+.green-balance span { background: #78996e; }.blue-balance span { background: #7d9ba4; }.orange-balance span { background: #d1a079; }.purple-balance span { background: #9b8cb5; }
+.balance-sub { margin-top: 4px; color: #a0a7a1; font-size: 8px; text-align: right; }
+.balance-note { display: flex; align-items: flex-start; gap: 8px; margin-top: 17px; padding: 10px; border: 1px solid #edf1e9; border-radius: 7px; color: #788774; background: #f6f8f3; font-size: 8px; line-height: 1.6; }
+.balance-note svg { flex: 0 0 auto; color: #899c79; }
+.workout-card { padding: 17px 17px 13px; }
+.fueling-card { padding: 15px 16px 12px; }
+.fueling-heading { display: flex; align-items: center; gap: 9px; }
+.fueling-icon { width: 30px; height: 30px; display: grid; place-items: center; border-radius: 8px; color: #68895f; background: #eff4eb; }
+.fueling-heading h2 { margin: 3px 0 0; color: #29332d; font: 700 13px "Manrope",sans-serif; }
+.fueling-calories { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); margin: 13px 0 12px; padding: 10px 0; border-top: 1px solid #eff2ee; border-bottom: 1px solid #eff2ee; }
+.fueling-calories > span { display: grid; gap: 3px; }
+.fueling-calories > span + span { padding-left: 12px; border-left: 1px solid #eff2ee; }
+.fueling-calories strong { color: #435b43; font: 700 19px "Manrope",sans-serif; letter-spacing: -.5px; }
+.fueling-calories small { color: #929b93; font-size: 8px; }
+.fueling-macros { display: grid; gap: 9px; }
+.fuel-macro > div:first-child { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; color: #788478; font-size: 8px; }
+.fuel-macro > div:first-child strong { color: #59685a; font-size: 8px; }
+.fuel-macro > div:first-child strong small { margin-left: 2px; color: #9da69e; font-size: 7px; font-weight: 500; }
+.fuel-macro-track { height: 4px; overflow: hidden; border-radius: 6px; background: #eff2ee; }
+.fuel-macro-track > span { height: 100%; display: block; border-radius: inherit; transition: width .25s ease; }
+.fuel-macro-track.green-track > span { background: #7b9b70; }
+.fuel-macro-track.orange-track > span { background: #d5a77f; }
+.fuel-macro-track.purple-track > span { background: #a99ac2; }
+.fuel-macro-left { display: block; margin-top: 3px; color: #a0a8a1; font-size: 7px; text-align: right; }
+.fueling-offset { display: flex; align-items: center; gap: 6px; margin-top: 11px; color: #8c978d; font-size: 8px; }
+.fueling-offset svg { color: #809575; }
+.fueling-offset strong { color: #6b7d69; }
+.fueling-button { width: 100%; min-height: 32px; margin-top: 10px; }
+.fueling-note { margin: 8px 0 0; color: #98a098; font-size: 7px; line-height: 1.5; }
+.workout-log-activity { width: 100%; justify-content: center; margin-top: 6px; font-size: 8px; }
+.workout-card-header { display: flex; align-items: center; gap: 8px; }
+.workout-icon { width: 29px; height: 29px; display: grid; place-items: center; border-radius: 8px; color: #668960; background: #eff4eb; }
+.workout-label { color: #9aa399; font-size: 8px; font-weight: 700; letter-spacing: 1px; }
+.more-button { width: 26px; height: 26px; display: grid; place-items: center; margin-left: auto; border: 0; border-radius: 6px; color: #89948b; background: transparent; }
+.more-button:hover { background: #f3f5f2; }
+.workout-card h2 { margin-top: 12px; font-size: 14px; }
+.workout-card > p:not(.recommendation-note) { margin: 5px 0 11px; color: #929a93; font-size: 9px; line-height: 1.55; }
+.workout-details { display: flex; gap: 12px; padding: 8px 0; border-top: 1px solid #f0f2ef; border-bottom: 1px solid #f0f2ef; color: #89938b; font-size: 8px; }
+.workout-details span { display: flex; align-items: center; gap: 5px; }
+.workout-details svg { color: #84997c; }
+.workout-plan-row { min-height: 49px; display: flex; align-items: center; gap: 8px; border-bottom: 1px solid #f1f3f0; }
+.plan-dot { width: 6px; height: 6px; flex: 0 0 auto; border-radius: 50%; }
+.strength-dot { background: #799872; }.cardio-dot { background: #d2a27d; }
+.workout-plan-row > span:nth-child(2) { display: grid; gap: 3px; }
+.workout-plan-row strong { color: #5b675c; font-size: 9px; }
+.workout-plan-row small { color: #a2aaa3; font-size: 8px; }
+.plan-duration { margin-left: auto; color: #89948a; font-size: 8px; }
+.workout-cta { width: 100%; min-height: 33px; margin-top: 11px; }
+.everyday-activity-card { padding: 17px; }
+.everyday-activity-card h2 { margin: 12px 0 0; color: #29332d; font: 700 14px "Manrope",sans-serif; }
+.everyday-activity-card > p:not(.recommendation-note) { margin: 5px 0 13px; color: #929a93; font-size: 9px; line-height: 1.55; }
+.utilization-stat { display: flex; align-items: baseline; gap: 7px; margin: 12px 0 8px; }
+.utilization-stat strong { color: #344435; font: 700 27px "Manrope",sans-serif; letter-spacing: -.8px; }
+.utilization-stat span { color: #909a90; font-size: 9px; }
+.utilization-track { height: 6px; overflow: hidden; border-radius: 8px; background: #edf1eb; }
+.utilization-track span { display: block; height: 100%; border-radius: inherit; background: #849d77; transition: width .25s ease; }
+.utilization-caption { display: flex; justify-content: space-between; margin-top: 6px; color: #9ba49b; font-size: 8px; }
+.activity-list { display: grid; margin: 10px 0; }
+.activity-list.compact { margin: 9px 0 2px; }
+.activity-row { min-height: 47px; display: flex; align-items: center; gap: 8px; border-bottom: 1px solid #eff2ee; }
+.activity-row-icon { width: 28px; height: 28px; display: grid; flex: 0 0 auto; place-items: center; border-radius: 7px; color: #718e67; background: #f0f4ed; }
+.activity-row-name { min-width: 0; display: grid; gap: 3px; }
+.activity-row-name strong { color: #58655a; font-size: 9px; }
+.activity-row-name small { color: #9ca59d; font-size: 8px; }
+.activity-row-calories { margin-left: auto; color: #75896f; font-size: 9px; white-space: nowrap; }
+.activity-empty { min-height: 92px; padding: 16px; display: flex; align-items: center; justify-content: center; gap: 9px; color: #9aa39a; font-size: 9px; line-height: 1.55; text-align: left; }
+.activity-empty svg { flex: 0 0 auto; color: #7e9675; }
+.everyday-cover { min-height: 183px; overflow: hidden; position: relative; display: flex; align-items: center; padding: 25px; background: linear-gradient(112deg,#eef3e9 0%,#e7eee2 57%,#dfe9d9 100%); }
+.everyday-cover .training-cover-orb { border-color: #cfddc9; }
+.everyday-stats { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 9px; margin: 13px 0 22px; }
+.everyday-stats > div { min-height: 65px; padding: 10px; display: grid; align-content: center; gap: 4px; border: 1px solid #e9eee6; border-radius: 8px; background: #f8faf6; }
+.everyday-stats strong { color: #4f684b; font: 700 18px "Manrope",sans-serif; }
+.everyday-stats span { color: #8c988d; font-size: 8px; }
+.movement-log-heading { margin-bottom: 5px; }
+.everyday-suggestions { padding: 14px 0; }
+.suggestion-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 9px; }
+.suggestion-chips span { padding: 6px 8px; display: inline-flex; align-items: center; gap: 5px; border: 1px solid #e9eee6; border-radius: 16px; color: #70816e; background: #f8faf6; font-size: 8px; }
+.suggestion-chips svg { color: #82977a; }
+.recommendation-note { margin: 9px 0 0; color: #a0a7a1; font-size: 8px; line-height: 1.45; }
+.privacy-card { display: flex; align-items: center; gap: 9px; padding: 12px; border: 1px solid #eaede8; border-radius: 9px; background: #fff; }
+.privacy-icon { width: 28px; height: 28px; display: grid; place-items: center; flex: 0 0 auto; border-radius: 7px; color: #7a936f; background: #f0f4ec; }
+.privacy-card > span:last-child { display: grid; gap: 3px; }
+.privacy-card strong { color: #62705f; font-size: 9px; }
+.privacy-card small { color: #9da69d; font-size: 8px; line-height: 1.4; }
+.page-footer { display: flex; align-items: center; justify-content: space-between; padding-top: 19px; color: #a1a8a2; font-size: 9px; }
+.page-footer button { display: flex; align-items: center; gap: 5px; border: 0; color: #718969; background: none; font-size: 9px; font-weight: 700; }

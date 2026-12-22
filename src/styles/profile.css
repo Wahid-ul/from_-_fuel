@@ -1,0 +1,60 @@
+.profile-page { display: grid; gap: 22px; }
+.profile-heading { margin-bottom: 0; }
+.profile-heading .button { flex: 0 0 auto; }
+.profile-top-grid { display: grid; grid-template-columns: minmax(0,1.45fr) minmax(260px,.75fr); align-items: start; gap: 16px; }
+.profile-card,.weight-checkin-card,.progress-chart-card { padding: 18px; }
+.profile-card .section-heading { align-items: flex-start; gap: 12px; }
+.profile-email { overflow: hidden; max-width: 210px; color: #9aa39b; font-size: 9px; text-overflow: ellipsis; white-space: nowrap; }
+.profile-form { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 13px 12px; margin-top: 17px; }
+.profile-form .form-label,.weight-checkin-form .form-label { min-width: 0; }
+.profile-form-actions { grid-column: 1 / -1; display: flex; align-items: center; gap: 11px; padding-top: 1px; }
+.profile-form-actions small { color: #9aa39b; font-size: 9px; }
+.profile-mode-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding-top: 15px; margin-top: 17px; border-top: 1px solid #eff1ee; }
+.profile-mode-row > span { display: grid; gap: 4px; }
+.profile-mode-row strong { color: #536056; font-size: 10px; }
+.profile-mode-row small { color: #9aa39b; font-size: 9px; }
+.profile-mode-row select { width: min(135px,45%); min-width: 105px; height: 34px; padding: 0 8px; border: 1px solid #e5e9e3; border-radius: 7px; color: #59645b; background: #fff; font-size: 10px; }
+.profile-mode-row > span { min-width: 0; }
+.weight-checkin-card h2 { margin: 4px 0 6px; color: #29332d; font: 700 15px "Manrope",sans-serif; }
+.weight-checkin-card > p { margin: 0 0 16px; color: #89928b; font-size: 10px; line-height: 1.55; }
+.weight-checkin-form { display: grid; gap: 11px; }
+.weight-checkin-form .button { justify-self: start; }
+.weight-checkin-card .retention-hint { margin-top: 15px; }
+.progress-section { display: grid; gap: 12px; }
+.progress-section > .section-heading { align-items: flex-end; gap: 12px; }
+.progress-section .section-heading h2 { font-size: 16px; }
+.progress-target-note { color: #9aa39b; font-size: 9px; text-align: right; }
+.progress-chart-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 13px; }
+.progress-chart-card { min-width: 0; }
+.progress-chart-card h3 { margin: 4px 0 13px; color: #354139; font: 700 13px "Manrope",sans-serif; }
+.progress-chart-bars { height: 142px; display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); align-items: end; gap: 13px; padding: 5px 10px 0; }
+.progress-chart-column { min-width: 0; height: 100%; display: grid; grid-template-rows: 20px 1fr 18px; justify-items: center; gap: 5px; }
+.progress-chart-column > strong { color: #5b695c; font-size: 9px; white-space: nowrap; }
+.progress-chart-column > strong small { color: #a0a8a1; font-size: 8px; font-weight: 500; }
+.progress-bar-rail { width: 25px; height: 100%; display: flex; align-items: flex-end; overflow: hidden; border-radius: 7px 7px 3px 3px; background: #f1f3ef; }
+.progress-bar-fill { display: block; width: 100%; min-height: 0; border-radius: 7px 7px 2px 2px; }
+.progress-bar-fill.green { background: linear-gradient(180deg,#9bb88e,#6d9468); }
+.progress-bar-fill.orange { background: linear-gradient(180deg,#e5b98d,#cf9365); }
+.progress-chart-column > span { color: #919a92; font-size: 9px; }
+.chart-target-note { margin-top: 9px; color: #9ba39c; font-size: 8px; }
+.macro-progress-days { display: grid; gap: 8px; }
+.macro-progress-day { display: grid; grid-template-columns: 35px minmax(0,1fr); align-items: center; gap: 10px; }
+.macro-progress-day > span { color: #879187; font-size: 9px; }
+.macro-progress-bars { display: grid; gap: 5px; }
+.macro-progress-row { display: grid; grid-template-columns: 39px minmax(0,1fr) 35px; align-items: center; gap: 6px; }
+.macro-progress-row > small { color: #929b93; font-size: 8px; }
+.macro-progress-row > strong { color: #627064; font-size: 8px; text-align: right; }
+.macro-progress-rail { height: 5px; overflow: hidden; border-radius: 5px; background: #eff1ee; }
+.macro-progress-rail > span { height: 100%; display: block; border-radius: inherit; }
+.macro-progress-rail .protein { background: #789c70; }
+.macro-progress-rail .carbs { background: #d5a77f; }
+.macro-progress-rail .fat { background: #a99ac2; }
+.weight-chart { width: 100%; height: 142px; overflow: visible; }
+.weight-chart-gridline { stroke: #edf0ec; stroke-width: 1; }
+.weight-chart-line { fill: none; stroke: #789c70; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+.weight-chart-point { fill: #fff; stroke: #6e9568; stroke-width: 2.5; }
+.weight-chart-value { fill: #61745f; font: 600 9px "DM Sans",sans-serif; }
+.weight-chart-dates { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); color: #919a92; font-size: 9px; text-align: center; }
+.progress-empty,.progress-message { padding: 15px 0; color: #9aa39b; font-size: 10px; }
+.progress-error { margin: 0; }
+.profile-retention-note { margin: 0; color: #9aa39b; font-size: 9px; line-height: 1.5; }

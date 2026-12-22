@@ -1,0 +1,28 @@
+.training-detail-card { overflow: hidden; }
+.training-cover { min-height: 183px; overflow: hidden; position: relative; display: flex; align-items: center; padding: 25px; background: linear-gradient(112deg,#eef3e9 0%,#e6ede1 57%,#dfe9d9 100%); }
+.training-cover.rest-cover { background: linear-gradient(112deg,#f3f2eb 0%,#eceee4 57%,#e7ebdf 100%); }
+.training-cover.rest-cover .training-cover-stamp { color: #8d876d; }
+.training-cover-label { position: relative; z-index: 1; display: grid; gap: 8px; }
+.training-cover-label span { color: #72816e; font-size: 8px; font-weight: 700; letter-spacing: 1.15px; }
+.training-cover-label strong { color: #344735; font: 700 23px/1.26 "Manrope",sans-serif; letter-spacing: -.6px; }
+.training-cover-stamp { position: absolute; z-index: 1; right: 28px; top: 27px; width: 43px; height: 43px; display: grid; place-items: center; border: 1px solid #ffffff94; border-radius: 12px; color: #62815c; background: #ffffff78; }
+.training-cover-orb { position: absolute; width: 230px; height: 230px; right: -37px; bottom: -123px; border: 1px solid #cfdcc9; border-radius: 50%; box-shadow: 0 0 0 21px #e4ece0, 0 0 0 22px #cfdbca, 0 0 0 46px #e4ece0, 0 0 0 47px #cfdbca; }
+.training-body { padding: 21px; }
+.training-session-title { display: flex; justify-content: space-between; align-items: center; }
+.training-session-title .section-kicker { font-size: 8px; }
+.training-session-title h2 { margin-top: 5px; }
+.training-description { margin: 10px 0 13px; color: #89938b; font-size: 10px; line-height: 1.65; }
+.training-stat-row { display: flex; gap: 15px; padding: 9px 0; border-top: 1px solid #eff1ee; border-bottom: 1px solid #eff1ee; color: #78877a; font-size: 9px; }
+.training-stat-row span { display: flex; align-items: center; gap: 6px; }
+.training-stat-row svg { color: #7c9671; }
+.exercise-list { display: grid; margin: 5px 0 12px; }
+.exercise-row { min-height: 55px; display: flex; align-items: center; gap: 10px; border-bottom: 1px solid #f0f2ef; }
+.exercise-number { width: 19px; color: #a4aca5; font-size: 8px; font-weight: 700; }
+.exercise-icon { width: 30px; height: 30px; display: grid; place-items: center; border-radius: 8px; color: #738c69; background: #f1f5ee; }
+.exercise-text { display: grid; gap: 3px; }
+.exercise-text strong { color: #59665b; font-size: 10px; }
+.exercise-text small { color: #9ca59d; font-size: 8px; }
+.exercise-check { margin-left: auto; color: #c0c9bd; }
+.training-footnote { display: flex; align-items: flex-start; gap: 7px; padding: 9px; border-radius: 7px; color: #8c938b; background: #f8f8f5; font-size: 8px; line-height: 1.5; }
+.training-footnote svg { flex: 0 0 auto; color: #c08f83; }
+.training-start { width: 100%; margin-top: 12px; }

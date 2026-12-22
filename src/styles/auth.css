@@ -1,0 +1,27 @@
+.auth-screen { min-height: 100vh; position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 38px 20px; background: radial-gradient(ellipse at 50% 35%,#fff 0%,#f8f9f5 51%,#eef2eb 100%); }
+.auth-brand { position: absolute; top: 28px; left: 34px; margin: 0; }
+.auth-card { width: min(100%,430px); padding: 32px; border: 1px solid #e8ece6; border-radius: 15px; background: #fff; box-shadow: 0 12px 45px rgba(37,49,38,.07); }
+.auth-icon { width: 39px; height: 39px; display: grid; place-items: center; margin-bottom: 19px; border: 1px solid #e8eee4; border-radius: 11px; color: #668d61; background: #f2f6ef; }
+.auth-card > .section-kicker { margin-bottom: 7px; }
+.auth-card h1 { margin: 0; color: #29352d; font: 700 23px "Manrope",sans-serif; letter-spacing: -.7px; }
+.auth-intro { margin: 8px 0 22px; color: #89938b; font-size: 11px; line-height: 1.65; }
+.auth-form { display: grid; gap: 14px; }
+.auth-form .form-label { gap: 7px; }
+.auth-form .form-label input { height: 42px; font-size: 12px; }
+.auth-submit { width: 100%; min-height: 41px; margin-top: 3px; font-size: 11px; }
+.auth-switch { display: flex; justify-content: center; align-items: center; gap: 5px; padding: 17px 0 14px; border-bottom: 1px solid #eff1ee; color: #89938b; font-size: 10px; }
+.auth-switch .text-button { font-size: 10px; }
+.auth-notice { padding: 10px; border: 1px solid #e3ebdc; border-radius: 7px; color: #5f7659; background: #f5f8f2; font-size: 10px; line-height: 1.55; }
+.auth-retention { display: flex; align-items: center; justify-content: center; gap: 6px; padding-top: 14px; color: #9ba39c; font-size: 9px; }
+.auth-retention svg { flex: 0 0 auto; color: #84997c; }
+.auth-footer { margin: 19px 0 0; color: #929b93; font-size: 10px; }
+.auth-loading-screen { gap: 12px; }
+.auth-loading { display: flex; align-items: center; gap: 10px; color: #78847a; font-size: 11px; }
+
+.auth-account-type { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 4px; padding: 4px; border: 1px solid #e8ece6; border-radius: 8px; background: #f8f9f6; }
+.auth-account-type button { min-height: 33px; padding: 5px; border: 0; border-radius: 6px; color: #7d887f; background: transparent; font-size: 9px; font-weight: 600; }
+.auth-account-type button.selected { color: #4f704b; background: #fff; box-shadow: 0 1px 4px rgba(37,49,38,.08); }
+.auth-form .form-label textarea { min-height: 72px; }
+.auth-admin-link { display: flex; justify-content: center; gap: 4px; padding-top: 12px; color: #8d978e; font-size: 9px; }
+.auth-admin-link a { color: #5e8058; font-weight: 700; text-decoration: none; }
+.auth-admin-link a:hover { text-decoration: underline; }

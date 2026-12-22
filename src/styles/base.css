@@ -1,0 +1,73 @@
+@import url("https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap");
+
+:root {
+  font-family: "DM Sans", sans-serif;
+  color: #202a25;
+  background: #f5f6f2;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  --ink: #202a25;
+  --muted: #8b938d;
+  --line: #e9ece7;
+  --green: #668d61;
+  --green-dark: #4b7046;
+  --lime: #dce8d1;
+  --paper: #fff;
+}
+.mode-everyday .fueling-icon { color: #55817b; background: #eaf2ef; }
+.mode-everyday .fueling-calories strong { color: #466f6b; }
+.mode-everyday .fueling-offset svg { color: #60877f; }
+.mode-everyday .fueling-offset strong { color: #557c75; }
+.mode-everyday .fuel-macro-track.green-track > span { background: #68958e; }
+
+* { box-sizing: border-box; }
+html,body,#root { width: 100%; min-width: 0; }
+body { margin: 0; min-height: 100vh; }
+button, input { font: inherit; }
+input,select,textarea { max-width: 100%; min-width: 0; }
+button { cursor: pointer; }
+button:disabled { opacity: .6; cursor: not-allowed; }
+.app-shell { width: 100%; min-width: 0; display: flex; min-height: 100vh; }
+.app-shell.mode-everyday {
+  --green: #5a8985;
+  --green-dark: #3f716e;
+  --lime: #dcebe7;
+  background: #f3f6f5;
+}
+.mode-everyday .main-content { background: linear-gradient(180deg,#f5f8f6 0%,#f1f5f4 100%); }
+.mode-everyday .brand-mark { background: #5d8a85; }
+.mode-everyday .nav-item.active { color: #3d706c; background: #eaf2ef; }
+.mode-everyday .nav-active-mark { background: #5a8985; }
+.mode-everyday .sidebar-coach { border-color: #e1ece8; background: linear-gradient(145deg,#f4f8f6,#ebf3f0); }
+.mode-everyday .coach-spark { color: #58837d; }
+.mode-everyday .coach-link { color: #477a75; }
+.mode-everyday .coach-orb { background: #dfebe7; }
+.mode-everyday .orb-two { background: #eaf2ef; }
+.mode-everyday .button-dark { border-color: #54827e; background: #588783; }
+.mode-everyday .button-dark:hover { border-color: #3f716e; background: #3f716e; }
+.mode-everyday .top-avatar,.mode-everyday .avatar { color: #3f716e; background: #e3efeb; }
+.mode-everyday .status-dot { background: #63958f; box-shadow: 0 0 0 3px #e8f1ee; }
+.mode-everyday .calorie-track > span { background: #68958e; }
+.mode-everyday .eaten-dot { background: #68958e; }
+.mode-everyday .protein-icon { color: #4e817b; background: #eaf2ef; }
+.mode-everyday .green-track > span,.mode-everyday .green-balance span { background: #68958e; }
+.mode-everyday .soft-badge { color: #5f8179; background: #edf4f1; }
+.mode-everyday .balance-note { border-color: #e3ece8; color: #617c75; background: #f1f6f4; }
+.mode-everyday .workout-icon,.mode-everyday .privacy-icon,.mode-everyday .meal-photo-copy .photo-prompt-icon {
+  color: #54817b;
+  background: #eaf2ef;
+}
+.mode-everyday .everyday-cover { background: linear-gradient(112deg,#eaf2ef 0%,#e4efeb 57%,#dceae6 100%); }
+.mode-everyday .everyday-cover .training-cover-label span { color: #587d76; }
+.mode-everyday .everyday-cover .training-cover-label strong { color: #345650; }
+.mode-everyday .everyday-cover .training-cover-orb { border-color: #c9ddd6; box-shadow: 0 0 0 21px #e4efeb,0 0 0 22px #c9ddd6,0 0 0 46px #e4efeb,0 0 0 47px #c9ddd6; }
+.mode-everyday .everyday-stats > div { border-color: #e2ece8; background: #f4f8f6; }
+.mode-everyday .everyday-stats strong { color: #467772; }
+.mode-everyday .activity-row-icon,.mode-everyday .activity-estimate { color: #55837c; background: #edf4f1; }
+.mode-everyday .activity-estimate { border-color: #deebe6; }
+.mode-everyday .activity-estimate strong,.mode-everyday .activity-row-calories { color: #467772; }
+.mode-everyday .suggestion-chips span { border-color: #e1ebe7; color: #5b7d76; background: #f5f8f6; }
+.mode-everyday .suggestion-chips svg { color: #60877f; }
+.mode-everyday .photo-prompt-icon { color: #54817b; background: #eaf2ef; }
+.mode-everyday .privacy-card { background: #fcfdfc; }
