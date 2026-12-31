@@ -72,7 +72,10 @@ export async function searchFoodItems(query: string, limit = 6, source: FoodSour
     .ilike(nameColumn, `%${pattern}%`)
     .order(nameColumn)
     .limit(limit);
-  if (error) return [];
+  if (error) {
+    console.error(`Food search failed (${source}):`, error.message);
+    return [];
+  }
   const rows = (data ?? []) as Record<string, unknown>[];
   return source === "recipe" ? rows as unknown as FoodItem[] : rows.map(normalizeIngredient);
 }
@@ -80,6 +83,7 @@ export async function searchFoodItems(query: string, limit = 6, source: FoodSour
 export async function matchFoodItem(query: string): Promise<FoodItem | null> {
   if (!supabase || !query.trim()) return null;
   const { data, error } = await supabase.rpc("match_ingredient", { query: query.trim().slice(0, 200) });
+  if (error) console.error("Ingredient match failed:", error.message);
   if (error || !Array.isArray(data) || !data.length) return null;
   return normalizeIngredient(data[0] as Record<string, unknown>);
 }
@@ -87,6 +91,7 @@ export async function matchFoodItem(query: string): Promise<FoodItem | null> {
 export async function matchRecipeName(query: string): Promise<{ recipe_name: string; score: number } | null> {
   if (!supabase || !query.trim()) return null;
   const { data, error } = await supabase.rpc("match_recipe", { query: query.trim().slice(0, 200) });
+  if (error) console.error("Recipe match failed:", error.message);
   if (error || !Array.isArray(data) || !data.length) return null;
   const row = data[0] as { recipe_name: string; score: number };
   return { recipe_name: row.recipe_name, score: Number(row.score) };
@@ -149,11 +154,15 @@ export function FoodSearchInput({ value, onChange, onSelect, placeholder, headin
     if (timer.current) clearTimeout(timer.current);
     const query = value.trim();
     if (!supabase || locked || query.length < 2) {
+      if (query.length >= 2) console.log(`[food-search] "${query}" skipped: supabase=${Boolean(supabase)} locked=${locked}`);
       setMatches([]);
       return;
     }
     timer.current = setTimeout(() => {
-      void searchFoodItems(query, 6, source).then(setMatches);
+      void searchFoodItems(query, 6, source).then((items) => {
+        console.log(`[food-search] "${query}" (${source}) -> ${items.length} match(es)`);
+        setMatches(items);
+      });
     }, 250);
   }, [value, source, locked]);
 

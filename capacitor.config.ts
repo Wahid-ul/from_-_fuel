@@ -1,7 +1,7 @@
 import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
-  appId: 'com.formfuel.app',
+  appId: 'com.formfuel.fit',
   appName: 'Form & Fuel',
   webDir: 'dist',
   android: {

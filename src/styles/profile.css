@@ -58,3 +58,21 @@
 .progress-empty,.progress-message { padding: 15px 0; color: #9aa39b; font-size: 10px; }
 .progress-error { margin: 0; }
 .profile-retention-note { margin: 0; color: #9aa39b; font-size: 9px; line-height: 1.5; }
+.reminder-card { padding: 18px; }
+.reminder-card > p { margin: 6px 0 14px; color: #89928b; font-size: 10px; line-height: 1.55; max-width: 560px; }
+.reminder-toggle { display: inline-flex; align-items: center; gap: 8px; padding: 5px 11px 5px 6px; border: 1px solid #e5e9e3; border-radius: 999px; color: #839087; background: #fff; font-size: 10px; font-weight: 600; cursor: pointer; }
+.reminder-toggle.is-on { border-color: #b9cfb0; color: #4b7046; background: #f2f7ee; }
+.reminder-toggle:disabled { opacity: .55; cursor: not-allowed; }
+.reminder-toggle-track { width: 30px; height: 17px; display: inline-flex; align-items: center; padding: 2px; border-radius: 999px; background: #dfe4de; transition: background .15s ease; }
+.reminder-toggle.is-on .reminder-toggle-track { background: #668d61; justify-content: flex-end; }
+.reminder-toggle-thumb { width: 13px; height: 13px; display: block; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px #0002; }
+.reminder-meal-list { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
+.reminder-meal-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border: 1px solid #eef0ec; border-radius: 10px; background: #fafbf9; }
+.reminder-meal-row.is-active { border-color: #d4e2ca; background: #f6faf3; }
+.reminder-meal-check { display: flex; align-items: center; gap: 8px; color: #59645b; font-size: 11px; font-weight: 600; cursor: pointer; }
+.reminder-meal-check input { width: 15px; height: 15px; accent-color: #668d61; cursor: pointer; }
+.reminder-time { display: inline-flex; align-items: center; gap: 5px; color: #9aa39b; }
+.reminder-time input { width: 92px; height: 30px; padding: 0 7px; border: 1px solid #e5e9e3; border-radius: 7px; color: #59645b; background: #fff; font-size: 11px; }
+.reminder-time input:disabled { opacity: .5; }
+.reminder-notice { display: flex; align-items: center; gap: 7px; margin-top: 12px; padding: 9px 12px; border-radius: 9px; color: #4b7046; background: #eef4e9; font-size: 10px; }
+@media (max-width: 720px) { .reminder-meal-list { grid-template-columns: 1fr; } }

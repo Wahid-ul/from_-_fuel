@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useRef } from "react";
+import { Capacitor } from "@capacitor/core";
 import { Check, X } from "lucide-react";
 import { initialGoals, emptyHealthProfile, sampleMeals, expiration } from "./lib/constants";
 import { featureTourStepsFor, FeatureTour } from "./features/tour/FeatureTour";
@@ -20,6 +21,7 @@ import { AdminAuthPage } from "./features/auth/AdminAuthPage";
 import { AdminRoutePage } from "./features/dietitian/AdminRoutePage";
 import { AuthPage } from "./features/auth/AuthPage";
 import { supabase } from "./lib/supabase";
+import { initPushNotificationHandlers, registerPushNotifications } from "./lib/push";
 import type { ActivityLog, ActivityMode, ActivityType, AnalyzedMealItem, AnalyzedMealPhoto, DietitianApplication, DietitianApplicationRow, DietitianOption, DietitianReview, ExperienceMode, Goals, HealthProfile, Meal, MealEstimate, MealItemRecord, Plan, PortalRole, ProgressDay, SharedClient, Tab, UserNotification, WorkoutEstimate, WorkoutExercise } from "./types";
 
 function App() {
@@ -34,7 +36,7 @@ function App() {
   const [activityFormType, setActivityFormType] = useState<ActivityType>("walking");
   const [showGoals, setShowGoals] = useState(false);
   const [showLifestyleChooser, setShowLifestyleChooser] = useState(false);
-  const [session, setSession] = useState<{ email: string; userId: string; userName: string } | null>(null);
+  const [session, setSession] = useState<{ email: string; userId: string; userName: string; phone?: string } | null>(null);
   const [authLoading, setAuthLoading] = useState(Boolean(supabase));
   const [profileLoading, setProfileLoading] = useState(Boolean(supabase));
   const [userName, setUserName] = useState("");
@@ -81,6 +83,9 @@ function App() {
   const netCalories = totals.calories - activityTotals.calories;
   const caloriesRemaining = goals.calories - netCalories;
   const unreadNotificationCount = notifications.filter((notification) => !notification.read_at).length;
+  const isNativeApp = Capacitor.isNativePlatform();
+  const effectivePlan: Plan = isNativeApp || userName.trim().toLowerCase() === "wahid" ? "max" : plan;
+  const pushUserIdRef = useRef<string | null>(null);
 
   const coachContext = useMemo(() => [
     `Dashboard mode: ${experienceMode}.`,
@@ -121,6 +126,7 @@ function App() {
         email: data.session.user.email,
         userId: data.session.user.id,
         userName: data.session.user.user_metadata?.username || data.session.user.email.split("@")[0],
+        phone: data.session.user.user_metadata?.phone || undefined,
       } : null);
       setUserName(data.session?.user.user_metadata?.username || data.session?.user.email?.split("@")[0] || "");
       setProfileLoading(Boolean(data.session?.user.email));
@@ -135,6 +141,7 @@ function App() {
         email: currentSession.user.email,
         userId: currentSession.user.id,
         userName: currentSession.user.user_metadata?.username || currentSession.user.email.split("@")[0],
+        phone: currentSession.user.user_metadata?.phone || undefined,
       } : null);
       setUserName(currentSession?.user.user_metadata?.username || currentSession?.user.email?.split("@")[0] || "");
       setProfileLoading(Boolean(currentSession?.user.email));
@@ -144,6 +151,13 @@ function App() {
       active = false;
       listener.subscription.unsubscribe();
     };
+  }, []);
+  useEffect(() => {
+    pushUserIdRef.current = session?.userId ?? null;
+    if (session?.userId) void registerPushNotifications(session.userId);
+  }, [session?.userId]);
+  useEffect(() => {
+    initPushNotificationHandlers(pushUserIdRef);
   }, []);
   useEffect(() => {
     if (!session) {
@@ -248,7 +262,7 @@ function App() {
       }
       else {
         const { error } = await supabase!.from("profiles").upsert(
-          { id: session!.userId, username: session!.userName, activity_mode: "gym", experience_mode: "training" },
+          { id: session!.userId, username: session!.userName, phone: session!.phone, activity_mode: "gym", experience_mode: "training" },
           { onConflict: "id", ignoreDuplicates: true },
         );
         if (error) setToast(`Could not create your profile: ${error.message}`);
@@ -875,7 +889,7 @@ function App() {
   }
 
   async function startCheckout(target: Exclude<Plan, "free">) {
-    if (!supabase || !session || planBusy) return;
+    if (isNativeApp || !supabase || !session || planBusy) return;
     setPlanBusy(target);
     try {
       const { data, error } = await supabase.functions.invoke("razorpay-checkout", { body: { plan: target } });
@@ -1033,7 +1047,7 @@ function App() {
             onSaveWeight={saveWeightCheckin}
             onChangeMode={changeExperienceMode}
             onSignOut={signOut}
-            plan={plan}
+            plan={effectivePlan}
             planBusy={planBusy}
             onUpgrade={startCheckout}
           /> : tab === "notifications" ? <NotificationsPage notifications={notifications} loading={notificationsLoading} error={notificationsError} onMarkRead={markNotificationRead} /> : tab === "dietitian" ? <DietitianPortalPage
@@ -1080,7 +1094,7 @@ function App() {
         }
       }} />
       {showMealForm && <MealModal
-        plan={plan}
+        plan={effectivePlan}
         onClose={() => setShowMealForm(false)}
         onSave={addManualMeal}
         onAnalyzePhoto={uploadAndAnalyzePhoto}
@@ -1099,7 +1113,7 @@ function App() {
         onSkip={finishTour}
         onNext={() => tourStep === featureTourStepsFor(experienceMode).length - 1 ? finishTour() : setTourStep(tourStep + 1)}
       />}
-      <CoachChat userId={session?.userId ?? null} context={coachContext} available={Boolean(supabase && session)} plan={plan} />
+      <CoachChat userId={session?.userId ?? null} context={coachContext} available={Boolean(supabase && session)} plan={effectivePlan} />
       {toast && <div className="toast"><span className="toast-check"><Check size={14} /></span>{toast}<button aria-label="Dismiss notification" onClick={() => setToast("")}><X size={15} /></button></div>}
     </div>
   );

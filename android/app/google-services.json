@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "551108038628",
+    "project_id": "formandfuel-109cc",
+    "storage_bucket": "formandfuel-109cc.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:551108038628:android:792ca8d6001905f25c81f1",
+        "android_client_info": {
+          "package_name": "com.formfuel.fit"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAjLOHQvayhcTR7I4JQglYGgC3s3q5HqoM"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

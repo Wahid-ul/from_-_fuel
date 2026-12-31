@@ -1,8 +1,10 @@
 import { useState, useEffect } from "react";
 import type { FormEvent } from "react";
+import { Capacitor } from "@capacitor/core";
 import { ArrowRight, Clock3, LogOut, ShieldCheck } from "lucide-react";
 import { dateKey, formatProgressDay } from "../../lib/utils";
 import type { DietitianApplication, DietitianOption, ExperienceMode, Goals, HealthProfile, Plan, PortalRole, ProgressDay } from "../../types";
+import { MealRemindersCard } from "../notifications/MealRemindersCard";
 
 export function ProfilePage({ email, profile, progressDays, progressLoading, progressError, experienceMode, goals, dietitianApplication, dietitianDirectory, sharedDietitianId, portalRoles, portalLoading, portalError, onRequestDietitianAccess, onShareWithDietitian, onRevokeDietitianSharing, onSaveProfile, onSaveWeight, onChangeMode, onSignOut, plan, planBusy, onUpgrade }: {
   email: string;
@@ -195,7 +197,7 @@ export function ProfilePage({ email, profile, progressDays, progressLoading, pro
       </section>
     </div>
 
-    <section className="card subscription-card">
+    {!Capacitor.isNativePlatform() && <section className="card subscription-card">
       <div className="section-heading">
         <div><div className="section-kicker">SUBSCRIPTION</div><h2>{plan === "free" ? "Free plan" : plan === "pro" ? "Pro plan" : "Max plan"}</h2></div>
         <span className="soft-badge">{plan === "free" ? "Free" : plan === "pro" ? "Pro" : "Max"}</span>
@@ -231,7 +233,9 @@ export function ProfilePage({ email, profile, progressDays, progressLoading, pro
       </> : <p className="subscription-active">
         You are on the <strong>{plan === "pro" ? "Pro" : "Max"}</strong> plan. Billing is managed through Razorpay — contact support to change or cancel your subscription.
       </p>}
-    </section>
+    </section>}
+
+    <MealRemindersCard />
 
     <section className="portal-settings-grid">
       <section className="card portal-settings-card">

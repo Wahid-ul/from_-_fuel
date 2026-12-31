@@ -25,3 +25,4 @@
 .auth-admin-link { display: flex; justify-content: center; gap: 4px; padding-top: 12px; color: #8d978e; font-size: 9px; }
 .auth-admin-link a { color: #5e8058; font-weight: 700; text-decoration: none; }
 .auth-admin-link a:hover { text-decoration: underline; }
+.auth-optional { color: #a0a8a1; font-weight: 400; font-size: 9px; }
